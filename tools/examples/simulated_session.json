@@ -1,0 +1,158 @@
+{
+  "id": "49cfca30-7e1f-4c81-8eec-c987625e03dd",
+  "condition": "independent",
+  "self_first": 0,
+  "stage": "complete",
+  "revision": 12,
+  "data": {
+    "answers": {
+      "age": 26,
+      "ai_knowledge_1": 7,
+      "ai_knowledge_2": 6,
+      "ai_knowledge_3": 5,
+      "ai_knowledge_4": 4,
+      "ai_knowledge_5": 3,
+      "ai_knowledge_6": 2,
+      "ai_usage_1": 7,
+      "ai_usage_2": 6,
+      "ai_usage_3": 5,
+      "ai_usage_4": 4,
+      "ai_usage_5": 3,
+      "ai_usage_6": 2,
+      "disposable_income": 3000,
+      "education": "bachelor",
+      "gender": "woman",
+      "generation_difficulty": 7,
+      "heuristic_processing_1": 7,
+      "heuristic_processing_2": 6,
+      "heuristic_processing_3": 5,
+      "heuristic_processing_4": 4,
+      "heuristic_processing_5": 3,
+      "heuristic_processing_6": 2,
+      "other": 100,
+      "residence": "city",
+      "self": 0,
+      "social_influence_1": 7,
+      "social_influence_2": 6,
+      "social_influence_3": 5,
+      "social_influence_4": 4,
+      "threat_awareness_1": 7,
+      "threat_awareness_2": 6,
+      "threat_awareness_3": 5,
+      "threat_awareness_4": 4,
+      "threat_awareness_5": 3,
+      "threat_awareness_6": 2
+    },
+    "completion_code": "EEDCFF61AD643B98",
+    "consent": {
+      "agreed": true,
+      "at": "2026-12-09T08:52:27.469+00:00",
+      "version": "2026-12-09"
+    },
+    "current_dialogue": [],
+    "device_type": "computer",
+    "dialogue_version": "model-first-three-rounds-v1",
+    "instrument_version": "likert7-v2",
+    "page_visits": {
+      "1a52c34562147c98c5ff3a5192a6d028": {
+        "page": "pre/0",
+        "visible_ms": 557
+      },
+      "24ed256fb2a1fe04fc9a6da6904ea07f": {
+        "page": "risk",
+        "visible_ms": 413
+      },
+      "3bba6119479782b28a79625cdccdcc53": {
+        "page": "pre/5",
+        "visible_ms": 728
+      },
+      "4fd883908533a9963b8212bcc1f8ea3f": {
+        "page": "risk",
+        "visible_ms": 38
+      },
+      "545048320d03fb8b0e8f88a861a2996d": {
+        "page": "pre/4",
+        "visible_ms": 459
+      },
+      "7f425229bfa044b540fffaa5d2f6dddd": {
+        "page": "post/0",
+        "visible_ms": 280
+      },
+      "b9d492ebdf52f0d8448a82679e354a75": {
+        "page": "pre/2",
+        "visible_ms": 352
+      },
+      "d42d9644df1703e67329200021496e66": {
+        "page": "task/1",
+        "visible_ms": 286
+      },
+      "e308db8bbcf662ac775f61fd53dcf809": {
+        "page": "task/2",
+        "visible_ms": 293
+      },
+      "f620f5f42c5198d7afb21429cd817f8f": {
+        "page": "consent",
+        "visible_ms": 199
+      },
+      "f6cc907777cb7a23c2cf6f24b4272937": {
+        "page": "pre/3",
+        "visible_ms": 480
+      },
+      "fb089cd7148a2dea0319633bf228ab50": {
+        "page": "pre/1",
+        "visible_ms": 739
+      },
+      "fbf5de5d6f51cb8e07e604217b3dea70": {
+        "page": "task/0",
+        "visible_ms": 429
+      },
+      "aef1b1a14d2a9a04cdc9a3da1fb336c1": {
+        "page": "complete",
+        "visible_ms": 78
+      },
+      "e98c9f77d30fb74c6dce1536e8938ef1": {
+        "page": "complete",
+        "visible_ms": 95
+      }
+    },
+    "scenarios": [
+      [
+        {
+          "content": "等快递时收到包裹通知，我可能相信并回复。",
+          "role": "user",
+          "timestamp": "2026-12-09T08:52:31.165+00:00"
+        }
+      ],
+      [
+        {
+          "content": "我正在为旅行找住宿，收到一条关于订单的信息。我可能把它当成酒店的真实通知。",
+          "role": "user",
+          "timestamp": "2026-12-09T08:52:31.492+00:00"
+        }
+      ],
+      [
+        {
+          "content": "我在二手平台卖掉了一把椅子，看到新的交易提示。我可能以为那是买家的正常回复。",
+          "role": "user",
+          "timestamp": "2026-12-09T08:52:31.770+00:00"
+        }
+      ]
+    ],
+    "scores": {
+      "age": 26,
+      "ai_knowledge": 4.5,
+      "ai_usage": 4.5,
+      "education_level": 3,
+      "fraud_risk_optimism_bias": 100,
+      "gender_male": 0,
+      "generation_difficulty": 7,
+      "heuristic_processing": 3.5,
+      "social_influence": 5.5,
+      "threat_awareness": 4.5,
+      "threat_awareness_level": "高"
+    }
+  },
+  "last_submission": "a1d44ebfa734d80c102c92215d5173e0f869a071947a2c94fcbae0cb01f7d4b4",
+  "created_at": "2026-12-09T08:52:27.189+00:00",
+  "updated_at": "2026-12-09T08:52:32.732+00:00"
+}

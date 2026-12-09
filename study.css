@@ -1,0 +1,143 @@
+/* A common questionnaire page for both Gradio frontends. */
+html { scrollbar-gutter: stable; }
+body, gradio-app { background: #f4f6f8 !important; }
+.gradio-container {
+  --ink: #202938;
+  --muted: #526074;
+  --accent: #1767b5;
+  --line: #dce2e8;
+  --font: 'Inter', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --body-text-color: var(--ink);
+  --body-text-color-subdued: var(--muted);
+  --body-background-fill: #f4f6f8;
+  --block-background-fill: #fff;
+  --block-border-color: var(--line);
+  --block-shadow: none;
+  --input-background-fill: #fff;
+  --input-text-color: var(--ink);
+  --button-primary-background-fill: var(--accent);
+  --button-primary-background-fill-hover: #105491;
+  --button-primary-text-color: #fff;
+  --button-primary-border-color: transparent;
+  --button-secondary-background-fill: #fff;
+  --button-secondary-text-color: var(--muted);
+  --button-secondary-border-color: var(--line);
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 auto !important;
+  padding: 20px 0 48px !important;
+  font-family: var(--font) !important;
+  color: var(--ink);
+}
+.gradio-container main { width: 100% !important; max-width: none !important; padding: 0 !important; }
+.gradio-container > .app {
+  box-sizing: border-box; width: min(840px, calc(100% - 24px)) !important;
+  max-width: none !important; margin-inline: auto !important; padding: 0 !important;
+}
+.gradio-container .app > .wrap, .gradio-container .contain { width: 100% !important; }
+.gradio-container .html-container:has(.pagehead),
+.gradio-container .html-container:has(.consent),
+.gradio-container .html-container:has(.masthead) { padding: 0 !important; }
+.gradio-container .masthead, .gradio-container .sheet {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: auto !important;
+}
+.masthead { padding: 0 2px 6px; color: var(--ink); font-size: 18px; font-weight: 650; }
+.sheet {
+  gap: 16px !important; padding: 30px 44px 36px;
+  background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--accent);
+  border-radius: 6px; box-shadow: 0 2px 8px #24395108;
+}
+.overall-progress { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.overall-progress progress { flex: 1; width: 0; height: 5px; border: 0; border-radius: 5px; overflow: hidden; appearance: none; background: #e8edf1; color: var(--accent); }
+.overall-progress progress::-webkit-progress-bar { background: #e8edf1; }
+.overall-progress progress::-webkit-progress-value { background: var(--accent); }
+.overall-progress progress::-moz-progress-bar { background: var(--accent); }
+.pagehead { padding: 12px 0 2px; }
+.pagehead h1 { font: 650 24px/1.55 var(--font); margin: 0; outline: none; color: var(--ink); }
+.pagehead .intro, .consent dd { font-size: 15px; line-height: 1.8; color: var(--muted); }
+.pagehead .intro { margin: 5px 0 0; }
+.consent { margin: 0; }
+.consent dt { font-size: 17px; font-weight: 600; color: var(--ink); padding-top: 17px; border-top: 1px solid var(--line); }
+.consent dd { margin: 5px 0 17px; }
+.sheet .form, .sheet .block { box-shadow: none !important; }
+.sheet [id^="q-"] {
+  background: white !important; border: 0 !important; border-bottom: 1px solid #e7ebef !important;
+  border-radius: 0 !important; padding: 14px 0 18px !important;
+}
+.sheet [data-testid="block-info"] {
+  padding: 0 !important; margin: 0 0 8px !important; background: transparent !important; border: 0 !important;
+  font: 600 17px/1.65 var(--font) !important; color: var(--ink) !important; box-shadow: none !important;
+}
+.sheet label:has(input[type="radio"]), .sheet label:has(input[type="radio"]) span,
+.sheet [role="option"], .sheet [role="listbox"] input {
+  font: 400 14px/1.5 var(--font) !important; color: #354457 !important;
+}
+.sheet label:has(input[type="radio"]) {
+  border: 1px solid transparent !important; border-radius: 4px !important; background: transparent !important;
+  box-shadow: none !important; min-height: 40px; align-items: center; cursor: pointer;
+}
+.sheet input[type="radio"] { accent-color: var(--accent); border: 1px solid #8495a6 !important; }
+.sheet input[type="radio"]:checked { border-color: var(--accent) !important; }
+.sheet label:has(input[type="radio"]:checked) { border-color: #8bb4d9 !important; background: #eff6fc !important; }
+.sheet label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.scale-item .wrap:has(>label) { display: flex; flex-wrap: nowrap; gap: 4px; max-width: 560px; }
+.sheet .scale-item label:has(input[type="radio"]) {
+  display: flex; justify-content: center; flex: 1 1 0; min-width: 0; padding: 4px 0 !important;
+}
+.sheet .scale-item input[type="radio"] { margin: 0 4px 0 0; }
+.number-item textarea { max-width: 220px; }
+.sheet textarea { font: 400 16px/1.65 var(--font) !important; }
+.actions { justify-content: flex-start !important; gap: 10px !important; }
+.actions button, .advance { width: auto !important; flex: 0 1 auto !important; align-self: flex-start;
+  min-width: 100px !important; padding: 10px 20px !important; font-size: 15px !important; border-radius: 5px !important; box-shadow: none !important; }
+#dialogue:not(:has(.turn)) { display: none; }
+#dialogue .turn { max-width: 85%; margin: 8px 0; padding: 8px 12px; background: #f3f5f8; border-radius: 6px; }
+#dialogue .participant { margin-left: auto; background: #edf4fb; }
+#dialogue .turn small { font-size: 12px; color: var(--muted); }
+#dialogue .turn p { margin: 3px 0; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+footer { display: none !important; }
+.sheet .html-container:has(.rating-matrix, .entry-help, .writing-prompt, .scenario-guide) { padding: 0 !important; }
+.sheet table.rating-matrix { width: 100%; border: 0; border-collapse: collapse; table-layout: fixed; margin: 4px 0 8px; }
+.sheet .rating-matrix thead { border: 0; }
+.sheet .rating-matrix th, .sheet .rating-matrix td { padding: 0; border: 0; background: transparent; }
+.sheet .rating-matrix th:first-child { width: 55%; text-align: left; }
+.sheet .rating-matrix thead th { background: #f2f6fa; color: #465a70; text-align: center; font: 600 14px/40px var(--font); }
+.sheet .rating-matrix thead th:first-child { padding-left: 12px; }
+.sheet .rating-matrix tbody th { padding: 15px 12px; font: 500 16px/1.65 var(--font); color: var(--ink); }
+.sheet .rating-matrix td { text-align: center; vertical-align: middle; }
+.sheet .rating-matrix tbody tr { border-bottom: 1px solid #e2e8ed !important; }
+.sheet .rating-matrix label:has(input) { display: flex; justify-content: center; align-items: center; width: 100%; margin: 0; padding: 0; }
+.sheet .rating-matrix input[type="radio"] {
+  appearance: none !important; width: 16px; height: 16px; margin: 0;
+  border-radius: 2px !important; background: #fff !important; box-shadow: none !important;
+}
+.sheet .rating-matrix input[type="radio"]:checked { background: var(--accent) !important; }
+.sheet .rating-matrix input[type="radio"]::before, .sheet .rating-matrix input[type="radio"]::after { content: none !important; }
+.risk-rating label { display: block; font: 600 17px/1.65 var(--font); }
+.risk-rating input[type=range] { width: 100%; margin: 12px 0 0; accent-color: var(--accent); cursor: pointer; }
+.risk-rating .range-values { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.range-values output { color: var(--accent); font-weight: 600; }
+.rating-matrix .compact-choice { display: none; }
+.scenario-guide { background: #f4f7fa; border-radius: 5px; padding: 12px 16px; color: var(--ink); }
+.scenario-guide summary { cursor: pointer; font-size: 16px; font-weight: 600; }
+.scenario-guide p, .sheet .writing-prompt { font-size: 15px; line-height: 1.75; margin: 8px 0; }
+.scenario-guide small { font-size: 12px; }
+.entry-help { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+.entry-too-short { opacity: .48; }
+@media (max-width: 620px) {
+  .sheet table.rating-matrix, .sheet .rating-matrix tbody { display: block; }
+  .rating-matrix thead, .rating-matrix .rating-cell { display: none; }
+  .sheet .rating-matrix tr[id^="q-"] { display: grid; grid-template-columns: minmax(0,1fr) 86px; align-items: center; gap: 12px; padding: 13px 0 !important; }
+  .sheet .rating-matrix tbody th:first-child { width: auto; padding: 0; font-size: 16px; }
+  .rating-matrix .compact-choice { display: block; }
+  .rating-matrix select { appearance: auto; width: 100%; height: 40px; padding: 0 6px; border: 1px solid #bccbdb; border-radius: 4px; background: white; color: var(--ink); font: 400 14px var(--font); }
+  .gradio-container { padding: 12px 0 28px !important; }
+  .sheet { padding: 20px 16px 24px; gap: 12px !important; }
+  .pagehead h1 { font-size: 20px; }
+  .scale-item .wrap:has(>label) { gap: 0; }
+  .sheet .scale-item label:has(input[type="radio"]) { flex-direction: column; justify-content: center; gap: 3px; }
+  .sheet .scale-item input[type="radio"] { margin: 0; }
+}
