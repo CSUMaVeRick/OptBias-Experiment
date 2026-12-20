@@ -55,6 +55,7 @@ class Store:
         if fixed_condition is not None and fixed_condition not in CONDITIONS:
             raise ValueError(f"未知实验条件 {fixed_condition!r}")
         self.fixed_condition = fixed_condition
+        self.allow_selection = testing and fixed_condition is None
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         test_run = testing or fixed_condition is not None
@@ -99,8 +100,13 @@ class Store:
             data=json.loads(row["data"]),
         )
 
-    def start(self, session_id: str | None = None, *, device_type=None) -> Session:
+    def start(self, session_id: str | None = None, *, device_type=None, requested_condition=None) -> Session:
         """Assign once per browser token, or resume the previously saved step."""
+        condition = self.fixed_condition
+        if self.allow_selection and requested_condition:
+            if requested_condition not in CONDITIONS:
+                raise ValueError("无效的演示组别，请检查链接中的 condition 参数。")
+            condition = requested_condition
         token = str(uuid4()) if session_id is None else _session_id(session_id)
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -113,9 +119,12 @@ class Store:
                 db.execute("""
                     INSERT INTO sessions (id, condition, self_first, created_at, updated_at, data)
                     VALUES (?, ?, ?, ?, ?, ?)
-                """, (token, self.fixed_condition or secrets.choice(CONDITIONS), secrets.randbits(1), now, now,
+                """, (token, condition or secrets.choice(CONDITIONS), secrets.randbits(1), now, now,
                       _json(data)))
-            return self._load(db, token)
+            session = self._load(db, token)
+            if condition and condition != session.condition:
+                raise ValueError("会话已分配到其他组别，请在新标签页打开链接。")
+            return session
 
     def get(self, session_id: str) -> Session:
         with closing(self._connect()) as db:

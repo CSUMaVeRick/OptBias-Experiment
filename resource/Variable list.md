@@ -2,6 +2,10 @@
 
 ## Used in personalization
 
+**Anti-fraud self-efficacy.** Eight items assess participants’ confidence in identifying and responding to online scams. The Chinese items and English translations follow [Chen et al. (2026), Supplementary Table S1, Table A3, SE1–SE8](https://pmc-oa-opendata.s3.amazonaws.com/PMC13387045.1/Supplementary_file_1.DOCX). We average the eight seven-point agreement ratings (1 = strongly disagree, 7 = strongly agree). For this experiment, the self-efficacy and combined conditions use a high (mean above 4) or low (mean at or below 4) label in the system prompt.
+
+## Additional baseline measure
+
 **Threat awareness.** Six items assess the perceived prevalence of online scams, their potential consequences, and the likelihood of personal exposure (Intarakamhang et al., 2025; Chen et al., 2026). Participants will rate each item on a seven-point scale (1 = strongly disagree, 7 = strongly agree). Higher mean scores indicate greater perceived threat.
 
 ## Used in analysis (as moderation)

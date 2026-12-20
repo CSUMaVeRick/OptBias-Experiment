@@ -23,7 +23,7 @@ SURVEY_ITEMS = [item for section in (*PRETEST, *CONTROLS) for item in section.it
 SURVEY_ITEMS.extend(RISK_ITEMS)
 SURVEY_ITEMS.extend(item for section in (*POST_COMMON, *POST_GUIDED) for item in section.items)
 SCORE_KEYS = [section.key for section in PRETEST] + [
-    "threat_awareness_level", "age", "gender_male", "education_level",
+    "threat_awareness_level", "anti_fraud_self_efficacy_level", "age", "gender_male", "education_level",
     "fraud_risk_optimism_bias", "generation_difficulty", "perceived_personalization",
 ] + [item.key for item in POST_GUIDED[1].items]
 
@@ -33,12 +33,13 @@ def analysis_columns():
     columns.extend("score_" + key for key in SCORE_KEYS)
     columns.extend("seconds_" + page.replace("/", "_") for page in (*survey_pages(True, SCENARIO_COUNT), "declined"))
     for scenario in range(1, SCENARIO_COUNT + 1):
-        for turn in range(1, ROUNDS_PER_SCENARIO + 1):
-            for role in ("assistant", "user"):
-                prefix = f"scenario_{scenario}_{role}_{turn}"
-                columns.extend((prefix, prefix + "_at"))
-                if role == "assistant":
-                    columns.extend(prefix + "_" + key for key in ("duration_ms", "prompt_tokens", "completion_tokens", "total_tokens"))
+        speakers = [(role, f"{role}_{turn}") for turn in range(1, ROUNDS_PER_SCENARIO + 1)
+                    for role in ("assistant", "user")]
+        for role, field in [*speakers, ("assistant", "summary")]:
+            prefix = f"scenario_{scenario}_{field}"
+            columns.extend((prefix, prefix + "_at"))
+            if role == "assistant":
+                columns.extend(prefix + "_" + key for key in ("duration_ms", "prompt_tokens", "completion_tokens", "total_tokens"))
     return columns
 
 
@@ -69,7 +70,8 @@ def analysis_row(record):
         for message in transcript:
             role = message["role"]
             counts[role] += 1
-            prefix = f"scenario_{number}_{role}_{counts[role]}"
+            field = "summary" if message.get("kind") == "summary" else f"{role}_{counts[role]}"
+            prefix = f"scenario_{number}_{field}"
             row[prefix] = message["content"]
             row[prefix + "_at"] = message.get("timestamp")
             if role == "assistant":

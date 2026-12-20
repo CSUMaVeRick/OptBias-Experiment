@@ -27,11 +27,11 @@ class Section:
     items: tuple[Item, ...]
 
 
-INSTRUMENT_VERSION = "likert7-v2"
+INSTRUMENT_VERSION = "likert7-v3"
 LIKERT_POINTS = 7
 DESCRIBE_7 = "1 表示完全不符合，7 表示非常符合。"
 AGREE_7 = "1 表示非常不同意，7 表示非常同意。"
-RISK_INSTRUCTION = "请移动滑块选择分数。0 表示完全不可能，100 表示相当确定。"
+RISK_INSTRUCTION = "请分别拖动两条滑块，按自己的判断选择。0 表示完全不可能，100 表示相当确定。"
 
 
 def rating_section(key, title, instruction, labels):
@@ -52,8 +52,22 @@ THREAT_AWARENESS = rating_section("threat_awareness", "对电信网络诈骗的�
     "我认为自己在网络环境中也存在遭遇电信网络诈骗的可能性。",
 ))
 
+ANTI_FRAUD_SELF_EFFICACY = rating_section(
+    "anti_fraud_self_efficacy", "对自己识别和应对诈骗的信心", AGREE_7, (
+        "我有信心识别与电信网络诈骗相关的可疑信息。",
+        "我有信心识别诈骗链接或诈骗网站。",
+        "我有信心判断网络信息是否可信。",
+        "我有信心保护自己的网络个人信息。",
+        "在浏览互联网时，我有信心避免电信网络诈骗。",
+        "在回复网络信息之前，我有信心进行核实。",
+        "面对可能的电信网络诈骗情境，我有信心妥善处理。",
+        "当遇到电信网络诈骗时，我有信心寻求帮助或举报。",
+    ),
+)
+
 PRETEST = (
     THREAT_AWARENESS,
+    ANTI_FRAUD_SELF_EFFICACY,
     rating_section("heuristic_processing", "日常决策", DESCRIBE_7, (
         "我做财务相关的决策之前通常会深思熟虑。",
         "做决定之前，我倾向于搜集一切必要的信息。",
@@ -180,6 +194,8 @@ def score_pretest(answers: Mapping) -> dict:
         if section.key == "heuristic_processing":
             ratings = [LIKERT_POINTS + 1 - rating for rating in ratings]
         scores[section.key] = mean(ratings)
+    for section in (THREAT_AWARENESS, ANTI_FRAUD_SELF_EFFICACY):
+        scores[f"{section.key}_level"] = "高" if scores[section.key] > (LIKERT_POINTS + 1) / 2 else "低"
     return scores
 
 

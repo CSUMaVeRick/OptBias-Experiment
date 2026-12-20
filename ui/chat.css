@@ -1,0 +1,199 @@
+/* The thread owns scrolling. Instructions and composer stay within the viewport. */
+.gradio-container:has(#dialogue) { padding-bottom: 0 !important; }
+.sheet:has(#dialogue) {
+  height: var(--chat-height, calc(100dvh - 108px));
+  padding-block: 18px 22px;
+  gap: 12px !important;
+}
+.sheet:has(#dialogue) .pagehead { padding: 12px 0 0; }
+.sheet:has(#dialogue) .pagehead h1 { font-size: 21px; }
+.sheet:has(#dialogue) .intro { font-size: 14px; margin-top: 4px; line-height: 1.65; }
+#interview {
+  flex: 1 1 0 !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  min-height: 0 !important;
+  gap: 20px !important;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#conversation-progress {
+  flex: 0 0 138px !important;
+  width: 138px !important;
+  min-width: 0 !important;
+  border: none;
+}
+#conversation-progress .html-container, #conversation-progress .prose { padding: 0 !important; }
+#conversation-progress aside {
+  padding: 15px;
+  border-radius: 14px;
+  background: #f5f8fb;
+}
+#conversation-progress strong { font: 600 13px/1.5 var(--font); color: var(--muted); }
+#conversation-progress ol {
+  display: flex;
+  flex-direction: column;
+  gap: 23px;
+  margin: 16px 0 2px !important;
+  padding: 0 !important;
+}
+#conversation-progress li {
+  position: relative;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 400 14px/1.5 var(--font);
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#conversation-progress li span {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #cbd6e2;
+  border-radius: 50%;
+  background: white;
+  font: 600 12px/1 var(--font);
+}
+#conversation-progress li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  height: 17px;
+  width: 1px;
+  top: 25px;
+  left: 11px;
+  background: #cbd6e2;
+}
+#conversation-progress li[aria-current] { color: var(--accent); font-weight: 600; }
+#conversation-progress li[aria-current] span { background: var(--accent); color: white; border-color: var(--accent); }
+#conversation-progress li[data-status="已完成"] { color: #16665f; }
+#conversation-progress li[data-status="已完成"] span { background: #daf0ea; border-color: transparent; }
+@media (max-width: 735px), (max-height: 585px) {
+  #interview { flex-direction: column-reverse; gap: 6px !important; padding-top: 6px; }
+  #conversation-progress { flex: 0 0 auto !important; width: 100% !important; }
+  #conversation-progress aside { padding: 7px 8px; border-radius: 9px; }
+  #conversation-progress strong, #conversation-progress li::after { display: none; }
+  #conversation-progress ol { flex-direction: row; justify-content: space-between; gap: 2px; margin: 0 !important; }
+  #conversation-progress li { gap: 4px; font-size: 12px; }
+  #conversation-progress li span { width: 18px; height: 18px; font-size: 11px; }
+}
+#dialogue {
+  flex: 1 1 0 !important;
+  flex-flow: column nowrap !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: #c9d6e0 transparent;
+  gap: 0 !important;
+  padding: 0 4px 4px 0;
+}
+#dialogue > .block {
+  max-width: 100%;
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+  border: 0 !important;
+}
+#dialogue .html-container, #dialogue .prose { padding: 0 !important; }
+#dialogue .scenario-guide { padding: 4px 0 8px; background: transparent; }
+#dialogue .scenario-guide summary { color: var(--accent); font: 500 13px/1.8 var(--font); }
+#dialogue .scenario-guide p { margin: 5px 0; color: var(--muted); font-size: 14px; }
+#dialogue :is(.turn, #outgoing-turn, #reply-turn) {
+  box-sizing: border-box;
+  width: fit-content !important;
+  max-width: 84%;
+  margin: 15px 0 22px;
+  padding: 0 !important;
+  background: transparent !important;
+}
+#dialogue :is(.interviewer, #reply-turn) { padding-left: 42px !important; position: relative; }
+#dialogue :is(.interviewer, #reply-turn)::before {
+  content: 'AI';
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  font: 650 12px/1 var(--font);
+  color: #16665f;
+  background: #def2ef;
+}
+#dialogue :is(.participant, #outgoing-turn) {
+  margin-left: auto !important;
+  padding: 11px 17px !important;
+  background: #eaf2fc !important;
+  border-radius: 18px 18px 4px 18px !important;
+}
+#dialogue :is(.participant, #outgoing-turn) small { position: absolute; clip-path: inset(50%); }
+#dialogue :is(#outgoing-turn, #reply-turn):has(p:empty) { display: none !important; }
+#dialogue small { display: block; margin-bottom: 4px; font: 600 13px/1.6 var(--font); color: #34625e; }
+#dialogue p { margin: 0; color: var(--ink); font: 400 16px/1.75 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
+#dialogue .thinking { color: var(--muted); }
+#dialogue #reply-turn p:not(:empty)::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #318579;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #dialogue .thinking::after { animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .25; } }
+}
+#composer {
+  flex: 0 0 auto !important;
+  border: 1px solid #cdd9e4;
+  border-radius: 18px;
+  padding: 12px 14px 10px;
+  gap: 8px !important;
+  box-shadow: 0 3px 12px #15305008;
+  background: #fff;
+}
+#composer:focus-within { border-color: #5991c6; box-shadow: 0 0 0 3px #1767b511; }
+#composer :is(.form, .block, .html-container, textarea) {
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+#composer textarea { width: 100%; padding: 2px 4px !important; resize: none; }
+#answer-feedback:not(:has(p)) { display: none !important; }
+.sheet #answer-feedback p {
+  margin: 0;
+  padding: 8px 12px;
+  background: #fff6e7;
+  color: #844711;
+  border-radius: 9px;
+  font: 500 14px/1.6 var(--font);
+}
+.sheet #answer-feedback p[role=status] { color: var(--muted); background: transparent; }
+#composer .entry-help { padding-left: 4px; }
+#composer:has(#retry-summary:only-child), #composer:not(:has(textarea, button)) { border: none; box-shadow: none; padding: 0; }
+#composer #send { min-width: 84px !important; min-height: 38px; padding: 7px 16px; border-radius: 20px !important; }
+#send::after { content: '↑'; font: 500 18px/1 var(--font); margin-left: 5px; }
+#finish-scenario { align-self: flex-end; width: auto !important; flex: 0 0 auto !important; }
+@media (min-width: 760px) and (pointer: fine) {
+  #composer .entry-help::after { content: 'Enter 发送 · Shift + Enter 换行'; margin-left: 12px; color: #607488; }
+}
+@media (max-width: 620px), (max-height: 620px) {
+  .sheet:has(#dialogue) { padding: 12px 14px; gap: 8px !important; }
+  .sheet:has(#dialogue) .pagehead { padding-top: 6px; }
+  .sheet:has(#dialogue) .pagehead h1 { font-size: 18px; }
+  #dialogue :is(.turn, #reply-turn, #outgoing-turn) { max-width: 94%; margin-block: 10px 16px; }
+  #dialogue p { font-size: 15px; }
+  #composer { padding: 8px 10px; }
+  #composer #send { min-width: 68px !important; padding-inline: 10px; }
+  .entry-help { gap: 6px; font-size: 12px; }
+}
