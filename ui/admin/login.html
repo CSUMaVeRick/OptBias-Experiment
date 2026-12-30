@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="card login">
+{{ brand() }}
+<h1>研究者登录</h1>
+{% if configured %}
+<form method="post" action="login">
+<label for="password">后台密码</label>
+<input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<button class="primary">登录</button>
+</form>
+{% else %}<p role="alert">后台尚未启用。请在 config.yaml 中设置 admin.password 并重启服务。</p>{% endif %}
+</section>
+{% endblock %}

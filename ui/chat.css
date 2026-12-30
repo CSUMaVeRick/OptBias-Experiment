@@ -1,13 +1,13 @@
 /* The thread owns scrolling. Instructions and composer stay within the viewport. */
-.gradio-container:has(#dialogue) { padding-bottom: 0 !important; }
-.sheet:has(#dialogue) {
+.gradio-container:has(#interview) { padding-bottom: 0 !important; }
+.sheet:has(#interview) {
   height: var(--chat-height, calc(100dvh - 108px));
   padding-block: 18px 22px;
   gap: 12px !important;
 }
-.sheet:has(#dialogue) .pagehead { padding: 12px 0 0; }
-.sheet:has(#dialogue) .pagehead h1 { font-size: 21px; }
-.sheet:has(#dialogue) .intro { font-size: 14px; margin-top: 4px; line-height: 1.65; }
+.sheet:has(#interview) .pagehead { padding: 12px 0 0; }
+.sheet:has(#interview) .pagehead h1 { font-size: 21px; }
+.sheet:has(#interview) .intro { font-size: 14px; margin-top: 4px; line-height: 1.65; }
 #interview {
   flex: 1 1 0 !important;
   flex-wrap: nowrap !important;
@@ -82,7 +82,7 @@
   #conversation-progress li { gap: 4px; font-size: 12px; }
   #conversation-progress li span { width: 18px; height: 18px; font-size: 11px; }
 }
-#dialogue {
+:is(#dialogue, #writing-area) {
   flex: 1 1 0 !important;
   flex-flow: column nowrap !important;
   min-width: 0 !important;
@@ -95,16 +95,57 @@
   gap: 0 !important;
   padding: 0 4px 4px 0;
 }
-#dialogue > .block {
+:is(#dialogue, #writing-area) > .block {
   max-width: 100%;
   flex: 0 0 auto !important;
   overflow: visible !important;
   border: 0 !important;
 }
-#dialogue .html-container, #dialogue .prose { padding: 0 !important; }
-#dialogue .scenario-guide { padding: 4px 0 8px; background: transparent; }
-#dialogue .scenario-guide summary { color: var(--accent); font: 500 13px/1.8 var(--font); }
-#dialogue .scenario-guide p { margin: 5px 0; color: var(--muted); font-size: 14px; }
+#interview .html-container, #interview .prose { padding: 0 !important; }
+#interview .scenario-guide { padding: 4px 0 8px; background: transparent; }
+#interview .scenario-guide summary { color: var(--accent); font: 500 13px/1.8 var(--font); }
+#interview .scenario-guide p { margin: 5px 0; color: var(--muted); font-size: 14px; }
+#writing-area .writing-step {
+  flex: 0 0 auto !important;
+  padding: 10px 4px;
+  gap: 7px !important;
+}
+.writing-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--ink);
+  font: 550 16px/1.6 var(--font);
+}
+.pending .writing-question { color: var(--muted); font-weight: 400; }
+.writing-question .locked-answer {
+  flex: none;
+  color: #16665f;
+  font: 500 12px/1.5 var(--font);
+  padding: 2px 9px;
+  background: #e6f5ef;
+  border-radius: 12px;
+}
+#writing-area .writing-step :is(.form, .locked-field) {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+#writing-area .locked-field textarea {
+  width: 100%;
+  padding: 10px 14px !important;
+  border: 1px solid #e2eaf2 !important;
+  border-radius: 12px;
+  background: #f6f8fb !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  box-shadow: none !important;
+  resize: none;
+  font: 400 15px/1.6 var(--font) !important;
+}
+#writing-area .locked-field textarea::placeholder { color: #718398; font-size: 14px; }
 #dialogue :is(.turn, #outgoing-turn, #reply-turn) {
   box-sizing: border-box;
   width: fit-content !important;
@@ -179,21 +220,74 @@
   font: 500 14px/1.6 var(--font);
 }
 .sheet #answer-feedback p[role=status] { color: var(--muted); background: transparent; }
-#composer .entry-help { padding-left: 4px; }
+#composer .entry-help { padding-left: 4px; flex-wrap: wrap; row-gap: 0; }
+#composer #entry-hint { color: #52677c; }
 #composer:has(#retry-summary:only-child), #composer:not(:has(textarea, button)) { border: none; box-shadow: none; padding: 0; }
-#composer #send { min-width: 84px !important; min-height: 38px; padding: 7px 16px; border-radius: 20px !important; }
+#composer :is(#send, #ask-help, #continue) {
+  flex: 0 0 auto !important;
+  min-width: 84px !important;
+  min-height: 38px;
+  padding: 7px 15px;
+  border-radius: 20px !important;
+  font: 550 15px/1.4 var(--font) !important;
+}
+#composer #ask-help {
+  color: #155995;
+  background: #f1f6fc;
+  border: 1px solid #d9e6f4;
+  box-shadow: none;
+}
+#composer #ask-help:enabled:hover { background: #e3effb; }
+#composer #ask-help:disabled { color: #62778b; background: #f6f8fb; border-color: #e4ebf1; }
+#composer :is(#send, #continue):disabled { color: #566d83; background: #e3ebf3; border-color: transparent; }
+#composer :is(#send, #ask-help, #continue):disabled { opacity: 1; cursor: not-allowed; }
+#ask-help::before {
+  content: '?';
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid;
+  border-radius: 50%;
+  margin-right: 5px;
+  font: 600 11px/1 var(--font);
+}
 #send::after { content: '↑'; font: 500 18px/1 var(--font); margin-left: 5px; }
 #finish-scenario { align-self: flex-end; width: auto !important; flex: 0 0 auto !important; }
-@media (min-width: 760px) and (pointer: fine) {
+@media (min-width: 840px) and (pointer: fine) {
   #composer .entry-help::after { content: 'Enter 发送 · Shift + Enter 换行'; margin-left: 12px; color: #607488; }
+  #writing-area #composer .entry-help::after { content: 'Enter 确认 · Shift + Enter 换行'; }
 }
 @media (max-width: 620px), (max-height: 620px) {
-  .sheet:has(#dialogue) { padding: 12px 14px; gap: 8px !important; }
-  .sheet:has(#dialogue) .pagehead { padding-top: 6px; }
-  .sheet:has(#dialogue) .pagehead h1 { font-size: 18px; }
+  .sheet:has(#interview) { padding: 12px 14px; gap: 8px !important; }
+  .sheet:has(#interview) .pagehead { padding-top: 6px; }
+  .sheet:has(#interview) .pagehead h1 { font-size: 18px; }
   #dialogue :is(.turn, #reply-turn, #outgoing-turn) { max-width: 94%; margin-block: 10px 16px; }
   #dialogue p { font-size: 15px; }
   #composer { padding: 8px 10px; }
-  #composer #send { min-width: 68px !important; padding-inline: 10px; }
-  .entry-help { gap: 6px; font-size: 12px; }
+  #composer :is(#send, #ask-help, #continue) { min-width: 62px !important; padding-inline: 11px; font-size: 14px !important; }
+  #composer #ask-help::before { display: none; }
+  #composer .compose-actions { gap: 6px !important; }
+  #writing-area .writing-step { padding-block: 8px; }
+  .writing-question { font-size: 15px; }
+  .entry-help { gap: 5px; font-size: 12px; }
+}
+@media (max-width: 409px) {
+  #composer .entry-help { flex-direction: column; gap: 0; line-height: 1.45; }
+}
+@media (min-height: 621px) {
+  #writing-area #scenario-input textarea { min-height: 53px !important; }
+}
+@media (max-height: 620px) {
+  #interview .scenario-guide p { margin-block: 3px; font-size: 13px; line-height: 1.6; }
+  #writing-area .writing-step { padding-block: 4px; gap: 4px !important; }
+  #writing-area #composer { gap: 3px !important; }
+}
+@media (max-height: 510px) and (min-width: 520px) {
+  .sheet:has(#interview) { padding-block: 6px; gap: 6px !important; }
+  .sheet:has(#interview) .pagehead { padding-top: 0; }
+  .sheet:has(#interview) .pagehead h1 { display: inline; font-size: 16px; }
+  .sheet:has(#interview) .intro { display: inline; margin-left: 10px; font-size: 13px; }
+  #composer { padding: 4px 8px; gap: 2px !important; }
+  #interview { padding-top: 4px; }
 }

@@ -1,7 +1,12 @@
 .env
+config.yaml
 .venv/
 __pycache__/
 data/
+*.sqlite3
+*.sqlite3-*
+*_bak.sql
+*_bak.sql.partial
 dist/
 .gradio/
 *.log

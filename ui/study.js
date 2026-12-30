@@ -1,22 +1,28 @@
 function initializeSurvey() {
+    const syncTour = initializeChatTour(action => {
+        if (visit) reportEvent('record_tour', {session: visit.session, action});
+    });
     const viewport = window.visualViewport;
     function fitChat() {
-        const sheet = document.querySelector('.sheet:has(#dialogue)');
+        const sheet = document.querySelector('.sheet:has(#interview)');
         if (!sheet) return;
         const height = (viewport?.height ?? innerHeight) - sheet.getBoundingClientRect().top - 16;
         sheet.style.setProperty('--chat-height', Math.max(300, height) + 'px');
         const chat = sheet.querySelector('#dialogue');
-        if (followReply) chat.scrollTop = chat.scrollHeight;
+        if (chat && followReply) chat.scrollTop = chat.scrollHeight;
+        const writing = sheet.querySelector('#writing-area:focus-within');
+        if (writing) showWritingStep(writing);
     }
     viewport?.addEventListener('resize', fitChat);
     window.addEventListener('resize', fitChat);
     document.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.shiftKey ||
             !event.target.matches('#composer textarea') || matchMedia('(pointer: coarse)').matches) return;
-        const send = document.querySelector('#send');
+        const send = document.querySelector('#composer :is(#send, #continue)');
         if (!send) return;
         event.preventDefault();
-        if (!event.repeat && !send.inert && !send.disabled) send.click();
+        updateCounter();
+        if (!event.repeat && !send.disabled) send.click();
     });
     function chooseRisk(event) {
         const el = event.target;
@@ -31,12 +37,15 @@ function initializeSurvey() {
         if (event.key === 'Enter' || event.key === ' ') chooseRisk(event);
     });
     let visit, visibleSince, elapsed;
+    function reportEvent(endpoint, record) {
+        const url = new URL('gradio_api/run/' + endpoint, document.baseURI);
+        const body = new Blob([JSON.stringify({data: [record]})], {type: 'application/json'});
+        if (!navigator.sendBeacon(url, body)) fetch(url, {method: 'POST', body, keepalive: true}).catch(() => {});
+    }
     function reportTime() {
         if (!visit) return;
         const ms = Math.round(elapsed + (visibleSince == null ? 0 : performance.now() - visibleSince));
-        const url = new URL('gradio_api/run/record_page_time', document.baseURI);
-        const body = new Blob([JSON.stringify({data: [{...visit, ms}]})], {type: 'application/json'});
-        if (!navigator.sendBeacon(url, body)) fetch(url, {method: 'POST', body, keepalive: true}).catch(() => {});
+        reportEvent('record_page_time', {...visit, ms});
     }
     function pauseTime() {
         if (visibleSince != null) elapsed += performance.now() - visibleSince;
@@ -57,35 +66,44 @@ function initializeSurvey() {
         row.querySelector('select').value = value;
         row.querySelectorAll('input').forEach(radio => radio.checked = radio.value === value);
     });
+    let composing = false;
     function updateCounter() {
         const field = document.querySelector('#scenario-input textarea');
         const help = document.querySelector('.entry-help');
-        if (!field || !help) {
-            document.querySelectorAll('.entry-too-short').forEach(button => {
-                button.removeAttribute('inert');
-                button.classList.remove('entry-too-short');
-            });
-            return;
-        }
+        if (!field || !help) return;
         const count = Array.from(field.value.replace(/[\p{White_Space}\u001c-\u001f]/gu, '')).length;
         const output = help.querySelector('output');
         const label = '已写 ' + count + ' 字';
         if (output.textContent !== label) output.textContent = label;
-        const short = count < Number(help.dataset.min);
+        const minimum = Number(help.dataset.min);
+        const short = count < minimum;
         help.classList.toggle('ready', !short);
-        document.querySelectorAll('#continue,#send,#finish-scenario').forEach(button => {
-            const blocked = button.id === 'send' ? count === 0 : short;
-            button.toggleAttribute('inert', blocked);
-            button.classList.toggle('entry-too-short', blocked);
-        });
+        const send = document.querySelector('#composer :is(#send, #continue)');
+        if (send) {
+            const hint = help.querySelector('#entry-hint');
+            if (hint) {
+                const message = count && short ? '还差 ' + (minimum - count) + ' 字' : '回答至少 ' + minimum + ' 字';
+                if (hint.textContent !== message) hint.textContent = message;
+            }
+            const busy = field.disabled || field.readOnly || composing || !!document.querySelector('#answer-feedback [role=status]');
+            send.toggleAttribute('disabled', busy || short);
+            document.querySelector('#ask-help')?.toggleAttribute('disabled', busy || !count);
+        }
     }
     document.addEventListener('input', event => {
         if (event.target.matches('#scenario-input textarea')) updateCounter();
     });
-    let page, lastChat, lastAlert, followReply = true, readingPosition = 0, guideOpen = true;
+    for (const type of ['compositionstart', 'compositionend']) {
+        document.addEventListener(type, event => {
+            if (!event.target.matches('#composer textarea')) return;
+            composing = type === 'compositionstart';
+            updateCounter();
+        });
+    }
+    let page, lastChat, lastWriting, lastAlert, followReply = true, readingPosition = 0, guideOpen = true;
     document.addEventListener('answer-sent', () => { followReply = true; }, true);
     document.addEventListener('toggle', event => {
-        if (event.target.matches?.('#dialogue .scenario-guide')) guideOpen = event.target.open;
+        if (event.target.matches?.('#interview .scenario-guide')) guideOpen = event.target.open;
     }, true);
     document.addEventListener('scroll', event => {
         const chat = event.target;
@@ -94,9 +112,28 @@ function initializeSurvey() {
             followReply = chat.scrollHeight - chat.clientHeight - readingPosition < 36;
         }
     }, true);
+    function showWritingStep(area) {
+        if (!area.isConnected) return;
+        const active = area.querySelector('.writing-step.active');
+        if (!active) {
+            area.scrollTop = area.scrollHeight;
+            return;
+        }
+        const overflow = active.getBoundingClientRect().bottom - area.getBoundingClientRect().bottom;
+        if (overflow > 0 && active.offsetHeight <= area.clientHeight) area.scrollTop += overflow + 6;
+    }
+    const writingResize = new ResizeObserver(([entry]) => {
+        const area = entry?.target.closest('#writing-area:focus-within');
+        if (area) showWritingStep(area);
+    });
+    document.addEventListener('focusin', event => {
+        if (event.target.matches('#writing-area #scenario-input textarea'))
+            showWritingStep(event.target.closest('#writing-area'));
+    });
     new MutationObserver(() => {
         updateCounter();
         const chat = document.querySelector('#dialogue');
+        const writing = document.querySelector('#writing-area');
         const header = document.querySelector('.pagehead');
         const alert = document.querySelector('#answer-feedback [role=alert]');
         if (alert && alert !== lastAlert) {
@@ -105,11 +142,31 @@ function initializeSurvey() {
                 if (!alert.isConnected || !field || field.disabled) return;
                 // Gradio restores the value programmatically. Recalculate wrapping and height.
                 field.dispatchEvent(new Event('input', {bubbles: true}));
+                if (writing) showWritingStep(writing);
                 if (matchMedia('(pointer: fine)').matches) field.focus({preventScroll: true});
             });
         }
         lastAlert = alert;
+        if (writing !== lastWriting) writingResize.disconnect();
+        if (writing && writing !== lastWriting) {
+            composing = false;
+            const composer = writing.querySelector('#composer');
+            if (composer) writingResize.observe(composer);
+            if (page !== header?.dataset.page) guideOpen = true;
+            const guide = writing.querySelector('.scenario-guide');
+            if (guide) guide.open = guideOpen;
+            requestAnimationFrame(() => {
+                fitChat();
+                if (writing.querySelector('.writing-step.done')) {
+                    showWritingStep(writing);
+                    if (matchMedia('(pointer: fine)').matches)
+                        writing.querySelector('#scenario-input textarea')?.focus({preventScroll: true});
+                }
+            });
+        }
+        lastWriting = writing;
         if (chat && chat !== lastChat) {
+            composing = false;
             if (page !== header?.dataset.page) {
                 guideOpen = true;
                 followReply = !!chat.querySelector('.participant');
@@ -122,7 +179,7 @@ function initializeSurvey() {
                 fitChat();
                 chat.scrollTop = followReply ? chat.scrollHeight : readingPosition;
                 const field = document.querySelector('#composer textarea');
-                if (field && !field.disabled && matchMedia('(pointer: fine)').matches)
+                if (field && !field.disabled && !document.querySelector('#chat-tour[open]') && matchMedia('(pointer: fine)').matches)
                     field.focus({preventScroll: true});
             });
         }
@@ -142,7 +199,8 @@ function initializeSurvey() {
             window.scrollTo(0, 0);
             header.querySelector('h1')?.focus({preventScroll: true});
         }
-    }).observe(document.body, {childList: true, subtree: true});
+        syncTour(header, chat);
+    }).observe(document.body, {childList: true, subtree: true, attributeFilter: ['disabled', 'readonly']});
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeSurvey);
 else initializeSurvey();

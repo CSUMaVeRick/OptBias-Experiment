@@ -16,8 +16,10 @@ for proxy_key in ("NO_PROXY", "no_proxy"):
 import gradio as gr
 
 import measures as m
-from dialogue import DIALOGUE_VERSION, SCENARIO_COUNT, load_prompts
-from storage import DEFAULT_DATA_DIR, StaleSession, Store
+from admin import admin_routes
+from dialogue import DIALOGUE_VERSION, SCENARIO_COUNT
+from storage import CONDITIONS, DEFAULT_DATA_DIR, Event, StaleSession, Store
+from task_flow import INDEPENDENT_VERSION
 from ui.components import (
     EVENT, GRADIO_6, MATRIX_VALUES, RISK_VALUES, SESSION_JS, draw_item, draw_matrix,
     page_header, timestamp,
@@ -32,7 +34,7 @@ UI = ROOT / "ui"
 
 
 def instance_marker(store):
-    identity = f"{store.path.resolve()}|{m.INSTRUMENT_VERSION}|{DIALOGUE_VERSION}"
+    identity = f"{store.path.resolve()}|{m.INSTRUMENT_VERSION}|{DIALOGUE_VERSION}|{CONDITIONS}"
     if store.fixed_condition:
         identity += f"|{store.fixed_condition}"
     marker = hashlib.sha256(identity.encode()).hexdigest()
@@ -43,17 +45,19 @@ def appearance(store):
     return dict(
         theme=gr.themes.Soft(),
         css="\n".join((UI / file).read_text(encoding="utf-8") for file in ("study.css", "chat.css")),
-        head=instance_marker(store) + '<meta name="theme-color" content="#f3f6f8"><script>'
-        + (UI / "study.js").read_text(encoding="utf-8") + "</script>",
+        # The modal lives outside Gradio's component tree and needs unscoped media queries.
+        head=instance_marker(store) + '<meta name="theme-color" content="#f3f6f8">'
+        + '<style>' + (UI / "tour.css").read_text(encoding="utf-8") + '</style><script>'
+        + "\n".join((UI / file).read_text(encoding="utf-8") for file in ("tour.js", "study.js")) + "</script>",
     )
 
 
 def create_app(store):
-    load_prompts()
-
-    def save(session, stage, **updates):
+    def save(session, stage, *, event=None, **updates):
+        if stage == "task" and session.stage != "task":
+            updates["dialogue_version"] = INDEPENDENT_VERSION if session.condition == "independent" else DIALOGUE_VERSION
         try:
-            latest = store.save(session, stage=stage, updates=updates)
+            latest = store.save(session, stage=stage, updates=updates, event=event)
         except StaleSession:
             latest = store.get(session.id)
         return (latest.id, latest.revision)
@@ -70,6 +74,14 @@ def create_app(store):
             raise ValueError("无效的页面。")
         store.record_visit(report["session"], report["page"], report["visit"], report["ms"])
 
+    def record_tour(report):
+        action = report["action"]
+        if action not in ("opened", "replayed", "completed", "skipped"):
+            raise ValueError("无效的操作指引记录。")
+        session = store.get(report["session"])
+        if session.stage == "task" and session.condition != "independent":
+            store.record_event(session, Event("tour_" + action, {}))
+
     block_options = {} if GRADIO_6 else appearance(store)
     with gr.Blocks(
         title="诈骗风险认知研究", analytics_enabled=False, **block_options
@@ -80,6 +92,8 @@ def create_app(store):
         condition_input = gr.Textbox(visible=False)
         gr.Button(visible=False).click(record_page_time, gr.JSON(visible=False), None,
                                        api_name="record_page_time", queue=False)
+        gr.Button(visible=False).click(record_tour, gr.JSON(visible=False), None,
+                                       api_name="record_tour", queue=False)
         gr.HTML(
             '<div class="masthead"><span class="study-mark" aria-hidden="true"></span>诈骗风险认知研究</div>',
             container=False,
@@ -130,6 +144,7 @@ def create_app(store):
                         lambda: save(
                             s,
                             "pre/0",
+                            event=Event("consent", {"agreed": True, "version": CONSENT_VERSION}),
                             consent={
                                 "agreed": True,
                                 "version": CONSENT_VERSION,
@@ -144,6 +159,7 @@ def create_app(store):
                         lambda: save(
                             s,
                             "declined",
+                            event=Event("consent", {"agreed": False, "version": CONSENT_VERSION}),
                             consent={
                                 "agreed": False,
                                 "version": CONSENT_VERSION,
@@ -237,6 +253,7 @@ def create_app(store):
                     )
 
                     def submit_section(*values):
+                        raw = None
                         try:
                             raw = (
                                 json.loads(values[0])
@@ -247,6 +264,10 @@ def create_app(store):
                                 raise ValueError("请重新选择本页各题的答案。")
                             new = m.validate_items(section.items, raw)
                         except ValueError as exc:
+                            store.record_event(s, Event("survey_rejected", {
+                                "answers": raw if isinstance(raw, dict) else None,
+                                "feedback": str(exc),
+                            }))
                             raise gr.Error(str(exc)) from None
                         answers = {**s.data.get("answers", {}), **new}
                         scores = s.data.get("scores", {}).copy()
@@ -258,7 +279,9 @@ def create_app(store):
                         if next_stage == "complete":
                             scores.update(m.score_posttest(answers, is_guided))
                         next_cursor = save(
-                            s, next_stage, answers=answers, scores=scores
+                            s, next_stage, event=Event("survey_submitted", {
+                                "answers": new, "next_stage": next_stage,
+                            }), answers=answers, scores=scores
                         )
                         # Reset the outgoing controls before Gradio reconciles the next form.
                         return next_cursor, *([None] * len(fields))
@@ -280,6 +303,7 @@ def launch(
 ):
     store = Store(data_dir, fixed_condition=fixed_condition, testing=testing)
     print(f"SQLite: {store.path.resolve()}", flush=True)
+    print("研究者后台 /admin/", flush=True)
     demo = create_app(store)
     options = (
         dict(footer_links=[], **appearance(store)) if GRADIO_6 else {"show_api": False}
@@ -289,10 +313,16 @@ def launch(
             server_name=host,
             server_port=port,
             share=False,
+            app_kwargs={"routes": admin_routes(store.path.parent, store.path.stem)},
             **options,
             blocked_paths=[
                 str(store.path.parent.resolve()),
+                str(DEFAULT_DATA_DIR.resolve()),
+                str(ROOT / "config.yaml"),
                 str(ROOT / ".env"),
+                str(ROOT / "ui" / "admin"),
+                str(ROOT / "dist"),
+                str(ROOT / "resource"),
                 str(ROOT / ".git"),
             ],
         )

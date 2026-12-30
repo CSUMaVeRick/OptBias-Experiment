@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}会话详情{% endblock %}
+{% block body %}
+{% set data=record.data %}
+{% set sid=record.id %}
+<a class="back" href="{{query()}}#sessions">← 返回会话记录</a>
+<div class="heading">
+<h1>{{groups.get(record.condition,record.condition)}} <span class="tag {{record.stage}}">{{record.stage|stage}}</span></h1>
+<a class="btn" href="export/json?db={{db}}&amp;session={{sid|urlencode}}">下载本条 JSON</a>
+</div>
+<div class="card identity">
+<div><small>完成码</small><code>{{data.completion_code or "—"}}</code></div>
+<div><small>进入时间 (UTC)</small>{{record.created_at|stamp}}</div>
+<div><small>会话 ID</small><code>{{sid}}</code></div>
+</div>
+{% set tabs=[('dialogue','情境与对话'),('survey','问卷回答'),('events','操作记录'),('scores','得分与计时')] %}
+<nav class="tabs" aria-label="会话详情">{% for k,v in tabs %}
+<a href="{{query(session=sid,tab=k)}}" {% if k==tab %}aria-current="page"{% endif %}>{{v}}{% if k=='events' %} ({{record.events|length}}){% endif %}</a>
+{% endfor %}</nav>
+{% if tab=='survey' %}
+{% for section in sections %}
+<section class="card"><div class="title"><h2>{{section.title}}</h2></div>
+{% for item in section['items'] %}<div class="question">
+<div><small>{{item.key}}</small>{{item.label}}</div><strong>{{item.answer}}</strong>
+</div>{% endfor %}</section>
+{% endfor %}
+{% elif tab=='events' %}
+<section class="card log"><div class="title"><h2>操作记录</h2><small>按时间先后排列 · UTC</small></div>
+{% for e in record.events %}
+<details>
+<summary>
+<time>{{e.at|stamp}}</time>
+<span>{{events.get(e.event_type,e.event_type)}}{% if e.scenario %}<small>情境 {{e.scenario}}{% if e.step %} · 第 {{e.step}} 步{% endif %}</small>{% endif %}</span>
+<span class="event-text">{{describe(e)}}</span></summary>
+<pre>{{e|pretty}}</pre></details>
+{% else %}<div class="empty">此会话没有操作记录</div>{% endfor %}
+</section>
+{% elif tab=='scores' %}
+{% if record.steps %}
+<section class="card">
+<div class="title"><h2>情境作答</h2><small>按阶段统计</small></div>
+<div class="scroll"><table class="stats">
+<thead><tr><th>情境与阶段</th><th>状态</th><th>有效回答</th><th>求助与澄清</th><th>退回</th><th>完成用时</th></tr></thead>
+<tbody>
+{% for s in record.steps %}
+<tr><td>情境 {{s.scenario}} · {{["描述情境","判断依据","可能行动"][s.step-1]}}</td>
+<td>{{"已完成" if s.completed else "未完成"}}</td><td>{{s.turns}}</td><td>{{s.support}}</td><td>{{s.revisions}}</td>
+<td>{{("%.2f"|format(s.seconds) ~ " 秒") if s.seconds is not none else "—"}}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<footer>完成用时从进入阶段计至回答通过，包含模型等待和离开页面的时间。</footer>
+</section>
+{% endif %}
+<section class="card"><div class="title"><h2>变量得分</h2></div>
+{% for k,v in data.get("scores",{}).items() %}<div class="question"><code>{{k}}</code><strong>{{v}}</strong></div>
+{% else %}<div class="empty">暂无得分</div>{% endfor %}</section>
+<section class="card"><div class="title"><h2>页面停留时间</h2><small>合计可见时间</small></div>
+{% for key,visits in data.get("page_visits",{}).values()|groupby("page") %}
+<div class="question"><code>{{key}}</code><strong>{{"%.2f"|format((visits|sum(attribute="visible_ms"))/1000)}} 秒</strong></div>
+{% else %}<div class="empty">暂无计时记录</div>{% endfor %}</section>
+{% else %}
+{% for scene in scenes %}
+<section class="card chat">
+<div class="title"><h2>情境 {{loop.index}}</h2><small>{{"已提交" if loop.index<=data.get("scenarios",[])|length else "进行中"}}</small></div>
+{% for m in scene %}
+{% set own=m.role=='user' %}
+{% set meta=m.get('validation' if own else 'metadata',{}) %}
+<div class="message {{'own' if own}}">
+<div class="byline"><b>{{"参与者" if own else "研究助手"}}</b>
+{% if m.step and m.kind != "summary" %}<small>第 {{m.step}} 步</small>{% endif %}
+{% if own and meta.decision == "continue" %}<span class="tag">继续追问</span>{% endif %}
+{% if m.kind %}<span class="tag">{{{"summary":"情境小结","assist":"求助","clarify":"澄清"}.get(m.kind,m.kind)}}</span>{% endif %}
+{% if m.timestamp %}<time>{{m.timestamp|stamp}} UTC</time>{% endif %}</div>
+<p>{{m.content}}</p>
+{% if meta %}<details><summary>{{"判定" if own else "生成"}}记录{% if meta.duration_ms is defined %} · {{meta.duration_ms}} ms{% endif %}{% if meta.usage %} · {{meta.usage.total_tokens}} tokens{% endif %}</summary><pre>{{meta|pretty}}</pre></details>{% endif %}
+</div>
+{% endfor %}
+</section>
+{% else %}<div class="card empty">暂无已保存的情境或对话</div>{% endfor %}
+{% endif %}
+{% endblock %}

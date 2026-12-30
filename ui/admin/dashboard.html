@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}数据概览{% endblock %}
+{% block body %}
+{% set all = result.groups %}
+{% set total = all|sum(attribute='total') %}
+{% set agreed = all|sum(attribute='agreed') %}
+{% set complete = all|sum(attribute='complete') %}
+{% macro rate(count,denom) %}{{ ("%.1f"|format(100*count/denom) ~ "%") if denom else "—" }}{% endmacro %}
+<div class="heading">
+  <h1>数据概览 <span class="tag {{db}}">{{'正式库' if db=='study' else '测试库'}}</span></h1>
+  <a class="quiet" href="{{query()}}">刷新数据 ↻</a>
+</div>
+<section class="card summary">
+  <div><label>进入人数</label><b>{{total}}</b></div>
+  <div><label>同意参加</label><b>{{agreed}}</b></div>
+  <div><label>已完成</label><b>{{complete}}</b></div>
+  <div><label>完成率</label><b>{{rate(complete, agreed)}}</b></div>
+</section>
+<section class="card">
+<div class="title"><h2>各组回收情况</h2><small>全库统计</small></div>
+<div class="scroll">
+<table class="stats">
+<thead><tr><th>实验条件</th><th>进入</th><th>同意</th><th>完成</th><th>完成率</th><th>平均作答时长</th></tr></thead>
+<tbody>
+{% for g in all %}
+<tr><td><a href="{{query(group=g.condition,status='',code='',page=1)}}#sessions">{{groups[g.condition]}}</a></td>
+<td>{{g.total}}</td><td>{{g.agreed}}</td><td>{{g.complete}}</td>
+<td><div class="rate"><progress value="{{g.complete}}" max="{{g.agreed or 1}}"></progress><span>{{rate(g.complete,g.agreed)}}</span></div></td>
+<td>{{g.avg_seconds|duration}}</td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+<footer>完成率按同意参加的会话计算。平均时长仅统计已完成且有计时记录的会话，按作答页面可见时间合计。</footer>
+</section>
+<section id="sessions" class="card">
+<div class="title">
+<h2>会话记录 <small>{{result.count}} 条</small></h2>
+<div class="buttons">
+<a class="btn" href="export/csv{{query()}}">下载 CSV 宽表</a>
+<a class="btn" href="export/json{{query()}}">下载 JSON 原始数据</a>
+</div>
+</div>
+<form class="filters" method="get" action="./#sessions">
+<input type="hidden" name="db" value="{{db}}">
+<select aria-label="实验条件" name="group"><option value="">全部实验组</option>
+{% for g in all %}<option value="{{g.condition}}" {{'selected' if filters.group==g.condition}}>{{groups[g.condition]}}</option>{% endfor %}
+</select>
+<select aria-label="作答状态" name="status"><option value="">全部状态</option>
+{% for k, v in statuses.items() %}<option value="{{k}}" {{'selected' if filters.status==k}}>{{v}}</option>{% endfor %}
+</select>
+<input name="code" aria-label="完成码" placeholder="输入完成码" value="{{filters.code}}" autocomplete="off">
+<button class="primary">查询</button>
+<a href="?db={{db}}#sessions">重置</a>
+</form>
+<div class="scroll">
+<table><thead><tr><th>进入时间 (UTC)</th><th>实验条件</th><th>进度</th><th>完成码</th><th>作答时长</th><th>详情</th></tr></thead>
+<tbody>
+{% for row in result.rows %}
+<tr><td>{{row.created_at|stamp}}</td><td>{{groups.get(row.condition,row.condition)}}</td>
+<td><span class="tag {{row.stage}}">{{row.stage|stage}}</span></td>
+<td><code>{{row.code or "—"}}</code></td>
+<td>{{row.seconds|duration}}</td><td><a href="{{query(session=row.id)}}">查看记录 →</a></td></tr>
+{% else %}
+<tr><td class="empty" colspan="6">{{"没有符合条件的记录" if filters.group or filters.status or filters.code else "当前库暂无会话"}}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+<footer><small>下载包含符合筛选条件的全部记录</small>
+{% if result.pages > 1 %}<span>
+{% if result.page>1 %}<a href="{{query(page=result.page-1)}}#sessions">上一页</a>{% endif %}
+　{{result.page}} / {{result.pages}}　
+{% if result.page<result.pages %}<a href="{{query(page=result.page+1)}}#sessions">下一页</a>{% endif %}
+</span>{% endif %}
+</footer>
+</section>
+{% endblock %}

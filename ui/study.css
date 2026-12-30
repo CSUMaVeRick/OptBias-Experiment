@@ -66,11 +66,11 @@ body, gradio-app { background: #f2f5f8 !important; }
 .consent dt { font-size: 17px; font-weight: 600; color: var(--ink); padding-top: 20px; border-top: 1px solid var(--line); }
 .consent dd { margin: 6px 0 20px; }
 .consent dd:last-child { margin-bottom: 6px; }
-.sheet button:is(#continue,#decline,#send,#finish-scenario,#retry-opening,#retry-summary) {
+.sheet button:is(#continue,#decline,#send,#finish-scenario,#retry-opening,#retry-summary,#retry-reply) {
   min-height: 44px; font: 550 15px/1.4 var(--font) !important; border-radius: 11px !important;
   box-shadow: none !important; transition: background-color .16s, opacity .16s;
 }
-.sheet button:is(#continue,#finish-scenario) { min-width: 126px !important; padding-inline: 24px !important; }
+.sheet button:is(#continue,#finish-scenario):not(#composer *) { min-width: 126px !important; padding-inline: 24px !important; }
 .sheet button:focus-visible { outline: 3px solid #98c5ef; outline-offset: 3px; }
 .sheet #completion-code textarea { font: 600 22px/1.6 monospace !important; letter-spacing: .07em; }
 .sheet .form, .sheet .block { box-shadow: none !important; }
@@ -105,7 +105,7 @@ body, gradio-app { background: #f2f5f8 !important; }
 .actions button, .advance { width: auto !important; flex: 0 1 auto !important; align-self: flex-start;
   min-width: 100px !important; padding: 10px 20px !important; font-size: 15px !important; border-radius: 5px !important; box-shadow: none !important; }
 footer { display: none !important; }
-.sheet .html-container:has(.rating-matrix, .entry-help, .writing-prompt, .scenario-guide) { padding: 0 !important; }
+.sheet .html-container:has(.rating-matrix, .entry-help, .scenario-guide) { padding: 0 !important; }
 .sheet table.rating-matrix { width: 100%; border: 0; border-collapse: collapse; table-layout: fixed; margin: 4px 0 8px; }
 .sheet .rating-matrix thead, .sheet .rating-matrix thead tr { border: 0 !important; }
 .sheet .rating-matrix thead th:first-child { border-radius: 9px 0 0 9px; }
@@ -134,14 +134,13 @@ footer { display: none !important; }
 .rating-matrix .compact-choice { display: none; }
 .scenario-guide { background: #f4f7fa; border-radius: 5px; padding: 12px 16px; color: var(--ink); }
 .scenario-guide summary { cursor: pointer; font-size: 16px; font-weight: 600; }
-.scenario-guide p, .sheet .writing-prompt { font-size: 15px; line-height: 1.75; margin: 8px 0; }
+.scenario-guide p { font-size: 15px; line-height: 1.75; margin: 8px 0; }
 .scenario-guide small { font-size: 12px; }
 .entry-help { display: flex; gap: 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .entry-help.ready output { color: #147161; }
 .entry-help.ready span { display: none; }
 .compose-actions { align-items: center !important; flex-wrap: nowrap !important; gap: 8px !important; }
 .compose-actions .block { min-width: 0 !important; }
-.entry-too-short { opacity: .48; }
 @media (max-width: 620px) {
   .risk-rating .range-values { font-size: 12px; }
   .sheet table.rating-matrix, .sheet .rating-matrix tbody { display: block; }

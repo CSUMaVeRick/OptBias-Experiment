@@ -1,0 +1,122 @@
+/* The replay control stays outside the scrolling message history. */
+.pagehead #tour-replay {
+  display: inline-flex;
+  float: right;
+  align-items: center;
+  gap: 6px;
+  border-radius: 16px;
+  padding: 6px 10px;
+  background: #eef5fc;
+  color: #195d9f;
+  border: 0;
+  font: 550 13px/1.5 var(--font);
+  cursor: pointer;
+}
+.pagehead #tour-replay:hover { background: #ddebf9; }
+#tour-replay::before {
+  content: 'i';
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid;
+  display: grid;
+  place-items: center;
+  font: bold 12px/1 Georgia, serif;
+}
+html:has(#chat-tour[open]) { overflow: hidden; }
+#chat-tour {
+  --blue: #1767b5;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  color: #182d43;
+  font: 400 15px/1.6 'Inter', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  overscroll-behavior: contain;
+}
+#chat-tour::backdrop { background: transparent; }
+#chat-tour * { box-sizing: border-box; }
+#chat-tour .tour-spot {
+  position: absolute;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px white, 0 0 0 5px #6baeff85, 0 0 0 150vmax rgb(12 30 53 / 61%);
+}
+#chat-tour .tour-card {
+  position: absolute;
+  width: min(338px, calc(100% - 24px));
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 12px 48px #081c3933, 0 3px 9px #081c3914;
+}
+#chat-tour .tour-body { max-height: inherit; overflow: auto; padding: 17px 22px 19px; }
+#chat-tour .tour-card::before {
+  position: absolute;
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: white;
+  transform: rotate(45deg);
+}
+#chat-tour [data-side=above]::before { bottom: -7px; left: calc(var(--tip) - 8px); }
+#chat-tour [data-side=below]::before { top: -7px; left: calc(var(--tip) - 8px); }
+#chat-tour [data-side=left]::before { right: -7px; top: calc(var(--tip) - 8px); }
+#chat-tour :is(.tour-top, .tour-actions, .tour-position, .tour-track) { display: flex; align-items: center; }
+#chat-tour .tour-top { justify-content: space-between; }
+#chat-tour .tour-position { gap: 10px; color: #49617a; font-size: 13px; font-variant-numeric: tabular-nums; }
+#chat-tour .tour-track { gap: 4px; }
+#chat-tour .tour-track i { width: 17px; height: 4px; border-radius: 3px; background: #dce5ef; }
+#chat-tour .tour-track .lit { background: var(--blue); }
+#chat-tour h2 { font: inherit; font-size: 19px; font-weight: 650; line-height: 1.45; margin: 8px 0 6px; color: #132c48; }
+#chat-tour p { font: inherit; line-height: 1.65; color: #486077; margin: 0; }
+#chat-tour .tour-actions { margin-top: 18px; justify-content: flex-end; gap: 12px; }
+#chat-tour button {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #486077;
+}
+#chat-tour button:focus-visible { outline: 3px solid #8cc2f6; outline-offset: 2px; }
+#chat-tour button:hover { background: #f2f6fb; }
+#chat-tour #tour-next { min-width: 88px; background: var(--blue); color: white; }
+#chat-tour #tour-next:hover { background: #11599f; }
+#chat-tour #tour-skip { padding: 5px 8px; margin-right: -8px; font-weight: 400; }
+#chat-tour #tour-back { margin-right: auto; margin-left: -10px; }
+@media (prefers-reduced-motion: no-preference) {
+  #chat-tour[open] { animation: tour-open .17s ease-out; }
+  #chat-tour .tour-spot { transition: left .2s, top .2s, width .2s, height .2s, border-radius .2s; }
+  @keyframes tour-open { from { opacity: 0; } }
+}
+@media (max-width: 480px), (max-height: 620px) {
+  #chat-tour .tour-body { padding: 12px 18px 16px; }
+  #chat-tour h2 { font-size: 17px; margin-top: 4px; }
+  #chat-tour p { font-size: 14px; }
+  #chat-tour .tour-actions { margin-top: 12px; }
+  .pagehead #tour-replay { padding: 4px 9px; }
+}
+@media (max-height: 510px) and (min-width: 520px) {
+  #chat-tour .tour-card { width: min(500px, calc(100% - 24px)); }
+  #chat-tour .tour-body {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 18px;
+    padding: 10px 18px;
+  }
+  #chat-tour [aria-live] { grid-row: 1; grid-column: 1 / -1; }
+  #chat-tour h2 { margin: 0 0 3px; }
+  #chat-tour .tour-actions { margin-top: 0; }
+  #chat-tour button { padding-block: 7px; }
+}

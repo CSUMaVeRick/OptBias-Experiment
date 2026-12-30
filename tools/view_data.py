@@ -1,4 +1,4 @@
-"""Inspect a saved session or export one CSV row per session."""
+"""Inspect a session or its events, or export one CSV row per session."""
 
 import argparse
 import csv
@@ -6,14 +6,16 @@ import json
 import sqlite3
 import sys
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dialogue import ROUNDS_PER_SCENARIO, SCENARIO_COUNT
+from dialogue import SCENARIO_COUNT
 from measures import CONTROLS, POST_COMMON, POST_GUIDED, PRETEST, RISK_ITEMS, survey_pages
 from storage import DEFAULT_DATA_DIR
+from task_prompt import TASKS
 
 
 SESSION_COLUMNS = ("id", "condition", "stage", "self_first", "revision", "created_at", "updated_at")
@@ -26,6 +28,8 @@ SCORE_KEYS = [section.key for section in PRETEST] + [
     "threat_awareness_level", "anti_fraud_self_efficacy_level", "age", "gender_male", "education_level",
     "fraud_risk_optimism_bias", "generation_difficulty", "perceived_personalization",
 ] + [item.key for item in POST_GUIDED[1].items]
+STEP_FIELDS = ("entered", "completed", "turns", "support", "revisions", "seconds")
+AI_FIELDS = ("duration_ms", "prompt_tokens", "completion_tokens", "total_tokens")
 
 
 def analysis_columns():
@@ -33,17 +37,54 @@ def analysis_columns():
     columns.extend("score_" + key for key in SCORE_KEYS)
     columns.extend("seconds_" + page.replace("/", "_") for page in (*survey_pages(True, SCENARIO_COUNT), "declined"))
     for scenario in range(1, SCENARIO_COUNT + 1):
-        speakers = [(role, f"{role}_{turn}") for turn in range(1, ROUNDS_PER_SCENARIO + 1)
+        speakers = [(role, f"{role}_{turn}") for turn in range(1, len(TASKS) + 1)
                     for role in ("assistant", "user")]
         for role, field in [*speakers, ("assistant", "summary")]:
             prefix = f"scenario_{scenario}_{field}"
             columns.extend((prefix, prefix + "_at"))
             if role == "assistant":
-                columns.extend(prefix + "_" + key for key in ("duration_ms", "prompt_tokens", "completion_tokens", "total_tokens"))
+                columns.extend(prefix + "_" + key for key in AI_FIELDS)
+    for scenario in range(1, SCENARIO_COUNT + 1):
+        for step in range(1, len(TASKS) + 1):
+            columns.extend(f"scenario_{scenario}_step_{step}_{key}" for key in STEP_FIELDS)
     return columns
 
 
-def analysis_row(record):
+def _has_events(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone()
+
+
+def session_steps(db, session_id):
+    """Count validated attempts, including entered steps with no submissions yet."""
+    if not _has_events(db):
+        return {}
+    rows = db.execute("""
+        SELECT scenario, step, MIN(CASE WHEN event_type='step_started' THEN at END) AS started,
+               MIN(CASE WHEN event_type='step_completed' THEN at END) AS finished,
+               COUNT(*) FILTER (WHERE outcome IN ('continue','accept')) AS turns,
+               COUNT(*) FILTER (WHERE outcome IN ('clarify','assist')) AS support,
+               COUNT(*) FILTER (WHERE outcome IN ('revise','duplicate')) AS revisions
+        FROM (
+            SELECT scenario, step, event_type, at,
+                   CASE WHEN event_type='answer_validated' THEN json_extract(payload,'$.outcome') END AS outcome
+            FROM events WHERE session_id=? AND event_type IN ('step_started','step_completed','answer_validated')
+        )
+        GROUP BY scenario, step HAVING started IS NOT NULL ORDER BY scenario, step
+    """, (session_id,))
+    result = {}
+    for scenario, step, started, finished, turns, support, revisions in rows:
+        seconds = None
+        if finished:
+            start = datetime.fromisoformat(started.replace("Z", "+00:00"))
+            end = datetime.fromisoformat(finished.replace("Z", "+00:00"))
+            if end >= start:
+                seconds = (end - start).total_seconds()
+        result[scenario, step] = dict(entered=1, completed=int(bool(finished)), turns=turns,
+                                      support=support, revisions=revisions, seconds=seconds)
+    return result
+
+
+def analysis_row(record, *, db=None):
     data = json.loads(record["data"])
     row = {key: record[key] for key in SESSION_COLUMNS}
     consent = data.get("consent", {})
@@ -70,19 +111,31 @@ def analysis_row(record):
         for message in transcript:
             role = message["role"]
             counts[role] += 1
-            field = "summary" if message.get("kind") == "summary" else f"{role}_{counts[role]}"
+            # Older sessions had one exchange per step and no step numbers.
+            step = message.get("step", counts[role])
+            field = "summary" if message.get("kind") == "summary" else f"{role}_{step}"
             prefix = f"scenario_{number}_{field}"
-            row[prefix] = message["content"]
-            row[prefix + "_at"] = message.get("timestamp")
+            if prefix in row:
+                row[prefix] += "\n" + message["content"]
+            else:
+                row[prefix] = message["content"]
+                row[prefix + "_at"] = message.get("timestamp")
             if role == "assistant":
                 meta = message.get("metadata", {})
-                row[prefix + "_duration_ms"] = meta.get("duration_ms")
-                for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-                    row[prefix + "_" + key] = (meta.get("usage") or {}).get(key)
+                for key in AI_FIELDS:
+                    value = (meta if key == "duration_ms" else meta.get("usage") or {}).get(key)
+                    column = prefix + "_" + key
+                    previous = row.get(column, 0)
+                    row[column] = None if value is None or previous is None else previous + value
+    if db is not None and (steps := session_steps(db, record["id"])):
+        for scenario in range(1, SCENARIO_COUNT + 1):
+            for step in range(1, len(TASKS) + 1):
+                metrics = steps.get((scenario, step), {"entered": 0})
+                row.update((f"scenario_{scenario}_step_{step}_{k}", v) for k, v in metrics.items())
     return row
 
 
-def export_csv(records, path):
+def export_csv(records, path, *, db=None):
     if path.suffix.lower() != ".csv":
         raise ValueError("导出文件名应以 .csv 结尾。")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,7 +149,7 @@ def export_csv(records, path):
             count = 0
             for record in records:
                 try:
-                    writer.writerow(analysis_row(record))
+                    writer.writerow(analysis_row(record, db=db))
                 except (ValueError, KeyError, TypeError) as exc:
                     raise ValueError(f"记录 {record['id']} 无法转换：{exc}") from exc
                 count += 1
@@ -107,13 +160,27 @@ def export_csv(records, path):
             temp_path.unlink(missing_ok=True)
 
 
+def session_events(db, session_id):
+    if not _has_events(db):
+        print("该数据库尚无 events 表，无法查看历史操作。", file=sys.stderr)
+        return []
+    events = []
+    for row in db.execute("SELECT * FROM events WHERE session_id = ? ORDER BY at, id", (session_id,)):
+        event = dict(row)
+        event["payload"] = json.loads(event["payload"])
+        events.append(event)
+    return events
+
+
 def main():
-    parser = argparse.ArgumentParser(description="查看最新一条数据库记录，或导出每个会话一行的 CSV 宽表。")
+    parser = argparse.ArgumentParser(description="查看会话或操作事件，或导出每个会话一行的 CSV 宽表。")
     parser.add_argument("--db", default="study", help="study（默认）、test 或 SQLite 文件路径")
     parser.add_argument("--id", help="只查看或导出该会话")
     parser.add_argument("--code", help="按被试提交的完成码核对已完成会话")
     parser.add_argument("--complete-only", action="store_true", help="只包含已完成会话")
-    parser.add_argument("--csv", type=Path, help="写入 CSV 文件，默认在终端展示一条原始记录")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--csv", type=Path, help="写入 CSV 文件，默认在终端展示一条原始记录")
+    output.add_argument("--events", action="store_true", help="按时间查看选定会话的原始事件，默认选择最近更新的会话")
     args = parser.parse_args()
     path = DEFAULT_DATA_DIR / f"{args.db}.sqlite3" if args.db in {"study", "test"} else Path(args.db)
     filters, params = [], []
@@ -132,19 +199,24 @@ def main():
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
             records = db.execute(query, params)
             if args.csv:
                 if args.csv.resolve() == path.resolve():
                     raise ValueError("CSV 输出路径与数据库路径相同。")
-                count = export_csv(records, args.csv)
+                count = export_csv(records, args.csv, db=db)
                 print(f"已导出 {count} 条会话至 {args.csv}")
             else:
                 record = records.fetchone()
                 if record is None:
                     print("没有符合条件的记录。")
                 else:
-                    result = dict(record)
-                    result["data"] = json.loads(result["data"])
+                    if args.events:
+                        result = {"session_id": record["id"], "condition": record["condition"],
+                                  "events": session_events(db, record["id"])}
+                    else:
+                        result = dict(record)
+                        result["data"] = json.loads(result["data"])
                     print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.exit(1, f"{path}: {exc}\n")

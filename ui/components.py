@@ -56,7 +56,7 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def page_header(session, title, subtitle=""):
+def page_header(session, title, subtitle="", *, chat_tour=False):
     page = session.stage
     if page == "task":
         page = f"task/{len(session.data.get('scenarios', []))}"
@@ -71,6 +71,7 @@ def page_header(session, title, subtitle=""):
     gr.HTML(
         bar
         + f'<header class="pagehead" data-page="{escape(page)}" data-session="{session.id}">'
+        + ('<button id="tour-replay" type="button" aria-haspopup="dialog">操作指引</button>' if chat_tour else "")
         + f'<h1 tabindex="-1">{escape(title)}</h1>'
         + (f'<p class="intro">{escape(subtitle)}</p>' if subtitle else "")
         + "</header>",

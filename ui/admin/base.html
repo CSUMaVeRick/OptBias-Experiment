@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}研究者后台{% endblock %} · OptBias</title>
+<style>{% include "style.css" %}</style>
+</head>
+<body>
+{% macro brand() %}<span class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1b4e7e"/><path d="M9 26V15" stroke="#70d8cb" stroke-width="3" stroke-linecap="round"/><path d="M16 20V8M23 15V5" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>OptBias</span>{% endmacro %}
+{% if db %}
+<header><div class="wrap bar">
+<a href="?db={{db}}" class="brandlink">{{ brand() }}<span>研究者后台</span></a>
+<nav class="databases" aria-label="数据库">
+{% for key, name in [('study','正式库'), ('test','测试库')] %}
+<a href="?db={{key}}" {% if key == db %}aria-current="page"{% endif %}>{{name}}</a>
+{% endfor %}
+</nav>
+<form action="logout" method="post"><button class="plain">退出登录</button></form>
+</div></header>
+{% endif %}
+<main class="{{'wrap' if db else 'gate'}}">{% block body %}{% endblock %}</main>
+</body></html>

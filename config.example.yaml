@@ -1,0 +1,9 @@
+# 复制为 config.yaml 并填写密码和密钥。请将值保留为引号内的字符串。
+# Copy to config.yaml and fill in both credentials as quoted strings.
+admin:
+  password: ""
+
+llm:
+  base_url: "https://api.deepseek.com"
+  model_id: "deepseek-flash"
+  api_key: ""

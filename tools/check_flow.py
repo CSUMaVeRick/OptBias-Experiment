@@ -1,12 +1,13 @@
-"""Run a headless Chrome acceptance check for all five experiment conditions.
+"""Run a headless Chrome acceptance check for all active experiment conditions.
 
 Run this file with a Python that has Playwright installed. The test servers
 use the project's virtual environment and a temporary directory for all data.
-All conditions call the configured DeepSeek API for response validation.
+Use --entries-only to check entry points without calling the model.
 Example (Windows): python tools/check_flow.py
 """
 
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
@@ -25,8 +26,10 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from measures import CONTROLS, POST_COMMON, POST_GUIDED, PRETEST
-from dialogue import OPENERS, SUPPORT
+from decision import INDEPENDENT_QUESTIONS, REVISE
+from dialogue import DIALOGUE_VERSION, OPENING_REQUEST
 from storage import CONDITIONS
+from tools.view_data import export_csv, session_events
 
 
 @contextmanager
@@ -196,21 +199,8 @@ def assert_stream(page, question):
     expect(page.locator("#chat-history .interviewer p").last).to_have_text(question)
 
 
-SCENARIOS = [
-    "等快递时收到包裹通知，我可能相信并回复。",
-    "我正在为旅行找住宿，收到一条关于订单的信息。我可能把它当成酒店的真实通知。",
-    "我在二手平台卖掉了一把椅子，看到新的交易提示。我可能以为那是买家的正常回复。",
-]
-REASONS = [
-    "我那天确实有一个包裹要到，通知上的时间和我预想的一样。",
-    "因为对方知道我订的酒店和入住日期，我可能觉得对方确实是前台。",
-    "交易提示出现的时间正好和买家说自己已经付钱的时间对得上。",
-]
-ACTIONS = [
-    "我会先打开自己平时查快递的软件，看包裹到底到哪了。",
-    "我可能会照着通知里的要求，直接把住宿费转过去。",
-    "我会先看一下账户是否收到货款，在确认之前我不会发货。",
-]
+DIALOGUE = json.loads(Path(__file__).with_name("prompt_cases.json").read_text(encoding="utf-8-sig"))["dialogue"]
+ANSWERS = [[turn["answer"] for turn in scene["turns"]] for scene in DIALOGUE]
 INVALID = [
     "我有点想不出来？什么叫什么样的情况？你可以说说吗",
     "我还是没明白你这道题想问什么，可以帮我写个答案吗？",
@@ -222,6 +212,8 @@ def check_revision(page, db_path, field, submit, draft):
     before = read_sessions(db_path)[-1]
     field.fill(draft)
     submit.click()
+    if page.locator("#writing-area").count():
+        expect(page.locator("#answer-feedback [role=status]")).to_be_visible()
     expect(page.locator("#answer-feedback [role=alert]")).to_be_visible(timeout=35000)
     expect(field).to_have_value(draft)
     expect(field).to_be_enabled()
@@ -229,34 +221,249 @@ def check_revision(page, db_path, field, submit, draft):
     assert read_sessions(db_path)[-1]["revision"] == before["revision"]
 
 
-def check_help(page, db_path, field, submit, turn):
-    draft, kind = [
-        ("受骗情境是指什么呢？", "clarify"),
-        ("我暂时想不出来，可以给我一点思路吗？", "assist"),
-        ("第三个问题是什么意思？", "clarify"),
-    ][turn]
+def check_help(page, db_path, field, submit, turn, probe):
+    draft, kind = probe["ask"], probe["expect"]
+    print(f"被试 · {draft}", flush=True)
+    support = page.locator("#chat-history .interviewer.support")
+    count = support.count()
+    before = json.loads(read_sessions(db_path)[-1]["data"])["current_dialogue"]
     field.fill(draft)
-    submit.click()
-    expect(page.locator("#chat-history .interviewer.support")).to_have_count(turn + 1, timeout=60000)
+    expect(submit).to_be_enabled()
+    (page.locator("#ask-help") if kind == "clarify" else submit).click()
+    expect(support).to_have_count(count + 1, timeout=60000)
     expect(field).to_have_value("")
     expect(page.locator("#conversation-progress [aria-current]")).to_have_count(1)
     expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(turn)
     expect(page.locator("#finish-scenario")).to_have_count(0)
     turns = json.loads(read_sessions(db_path)[-1]["data"])["current_dialogue"]
-    assert len(turns) == 2 * turn + 1
+    assert len(turns) == len(before)
     request, reply = turns[-1]["support"][-1]
+    print(f"助手 · {reply['content']}", flush=True)
     assert request["validation"]["decision"] == kind
-    assert reply["content"] == SUPPORT[kind][turn]
+    assert request["step"] == reply["step"] == turn + 1
+    assert reply["content"].rstrip().endswith(("？", "?"))
     assert reply["metadata"]["usage"]["total_tokens"] > 0
     if not turn:
         page.reload()
-        expect(page.locator("#chat-history .interviewer.support")).to_have_count(1)
-    expect(page.locator("#chat-history .interviewer.support").last).to_be_in_viewport()
+        expect(support).to_have_count(count + 1)
+    expect(support.last).to_be_in_viewport()
+
+
+def check_tour_and_send(page, db_path, field, mobile):
+    revision = read_sessions(db_path)[-1]["revision"]
+    tour = page.locator("#chat-tour")
+    forward = page.locator("#tour-next")
+    expect(tour).to_be_visible()
+    for step in range(4):
+        expect(forward).to_be_in_viewport(ratio=1)
+        if step == 1:
+            page.locator("#tour-back").click()
+            forward.click()
+        forward.click()
+    expect(tour).to_be_hidden()
+    send = page.locator("#send")
+    ask = page.locator("#ask-help")
+    expect(page.locator("#entry-hint")).to_have_count(0)
+    expect(send).to_be_disabled()
+    blank = "　 \n"
+    field.fill(blank)
+    expect(page.locator("#entry-count")).to_have_text("已写 0 字")
+    expect(send).to_be_disabled()
+    expect(ask).to_be_disabled()
+    send.evaluate("button => button.click()")
+    if not mobile:
+        field.press("Enter")
+    expect(field).to_have_value(blank)
+    expect(page.locator("#answer-feedback [role=alert]")).to_have_count(0)
+    field.fill("急")
+    expect(page.locator("#entry-count")).to_have_text("已写 1 字")
+    expect(send).to_be_enabled()
+    expect(ask).to_be_enabled()
+    page.locator("#tour-replay").click()
+    expect(tour).to_be_visible()
+    if mobile:
+        page.locator("#tour-skip").click()
+    else:
+        page.keyboard.press("Escape")
+    # Wait for the dialog's close handler to restore focus before editing again.
+    expect(tour).to_have_count(0)
+    expect(field).to_have_value("急")
+    expect(send).to_be_enabled()
+    field.fill("")
+    expect(field).to_have_value("")
+    expect(page.locator("#entry-count")).to_have_text("已写 0 字")
+    expect(send).to_be_disabled()
+    expect(ask).to_be_disabled()
+    expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(0)
+    expect(page.locator("#chat-history .participant")).to_have_count(0)
+    assert read_sessions(db_path)[-1]["revision"] == revision
+
+
+def check_answer(page, db_path, field, submit, number, step, text, decision, *, keyboard=False):
+    print(f"被试 · {text}", flush=True)
+    replies = page.locator("#chat-history .interviewer:not(.support)")
+    count = replies.count()
+    field.fill(text)
+    expect(submit).to_be_enabled()
+    watch_chat(page)
+    expect(page.locator("#finish-scenario")).to_have_count(0)
+    expect(submit).to_be_in_viewport()
+    if keyboard:
+        field.press("Shift+Enter")
+        expect(field).to_have_value(text + "\n")
+        field.press("Enter")
+    else:
+        submit.click()
+    expect(replies).to_have_count(count + 1, timeout=70000)
+    row = read_sessions(db_path)[-1]
+    turns = json.loads(row["data"])["current_dialogue"]
+    answer, reply = turns[-2:]
+    print(f"助手 · {reply['content']}", flush=True)
+    assert answer["content"] == text and answer["step"] == step
+    assert answer["validation"]["decision"] == decision, answer["validation"]
+    completed = step if decision == "accept" else step - 1
+    assert reply["role"] == "assistant" and reply["step"] == min(completed + 1, 3)
+    assert page.evaluate("window.streamedInWaitingBubble")
+    assert_stream(page, reply["content"])
+    expect(replies.last).to_be_in_viewport()
+    assert page.locator("#dialogue").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    progress = page.locator('#conversation-progress [data-status="已完成"]')
+    expect(progress).to_have_count(completed)
+    finished = completed == 3
+    assert (reply.get("kind") == "summary") == finished
+    if decision == "continue" or (finished and number == 0):
+        page.reload()
+        expect(replies).to_have_count(count + 1)
+        expect(replies.last.locator("p")).to_have_text(reply["content"])
+        expect(progress).to_have_count(completed)
+        assert read_sessions(db_path)[-1]["revision"] == row["revision"]
+    expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number}")
+    expect(page.locator("#finish-scenario")).to_have_count(int(finished))
+    if finished:
+        expect(page.locator("#scenario-input")).to_have_count(0)
+    else:
+        expect(field).to_have_value("")
+        expect(field).to_be_enabled()
+        expect(submit).to_be_disabled()
+        expect(page.locator("#chat-tour")).to_be_hidden()
+
+
+def assert_writing_state(page, number, accepted):
+    completed = len(accepted)
+    expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number}")
+    expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(completed)
+    expect(page.locator("#writing-area textarea:enabled")).to_have_count(int(completed < 3))
+    for index, question in enumerate(INDEPENDENT_QUESTIONS):
+        step = page.locator(f"#writing-step-{index + 1}")
+        expect(step).to_contain_text(question)
+        field = step.locator("textarea")
+        if index == completed:
+            expect(step.locator("#scenario-input textarea")).to_be_enabled()
+            expect(step.locator("#continue")).to_be_disabled()
+            expect(step.locator("#entry-count")).to_have_text("已写 0 字")
+            expect(step.locator(".entry-help")).to_have_attribute("data-min", "10")
+        else:
+            expect(field).to_be_disabled()
+        expect(field).to_have_value(accepted[index] if index < completed else "")
+    expect(page.locator("#finish-scenario")).to_have_count(int(completed == 3))
+    expect(page.locator("#chat-tour, #tour-replay, #ask-help, #dialogue").filter(visible=True)).to_have_count(0)
+
+
+def check_writing(page, db_path, number):
+    answers = ANSWERS[number]
+    tasks = ["scenario", "reason", "action"]
+    field = page.locator("#scenario-input textarea")
+    submit = page.locator("#continue")
+    assert_writing_state(page, number, ())
+    assert not json.loads(read_sessions(db_path)[-1]["data"]).get("current_dialogue")
+    for index, answer in enumerate(answers):
+        print(f"Checking independent scenario {number + 1}, field {index + 1}", flush=True)
+        field.fill(answer[:9] + " \n")
+        expect(page.locator("#entry-count")).to_have_text("已写 9 字")
+        expect(submit).to_be_disabled()
+        field.fill(answer[:10])
+        expect(page.locator("#entry-count")).to_have_text("已写 10 字")
+        expect(submit).to_be_enabled()
+        if number == 0:
+            check_revision(page, db_path, field, submit, INVALID[index])
+            expect(page.locator("#answer-feedback [role=alert]")).to_have_text(REVISE)
+            expect(page.locator(f"#writing-step-{index + 1} textarea")).to_have_value(INVALID[index])
+            probe = DIALOGUE[number]["turns"][index]
+            if "revise" in probe:
+                check_revision(page, db_path, field, submit, probe["revise"])
+                expect(page.locator("#answer-feedback [role=alert]")).to_have_text(REVISE)
+            expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(index)
+        field.fill(answer)
+        submit.click()
+        expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(index + 1, timeout=35000)
+        accepted = answers[:index + 1]
+        assert_writing_state(page, number, accepted)
+        row = read_sessions(db_path)[-1]
+        data = json.loads(row["data"])
+        assert len(data.get("scenarios", [])) == number
+        turns = data["current_dialogue"]
+        assert [turn["role"] for turn in turns] == ["user"] * len(accepted)
+        assert [turn["content"] for turn in turns] == list(accepted)
+        assert [turn["validation"]["task"] for turn in turns] == tasks[:index + 1]
+        if number == 0:
+            page.reload()
+            assert_writing_state(page, number, accepted)
+            assert read_sessions(db_path)[-1]["revision"] == row["revision"]
+    page.locator("#finish-scenario").click()
+    next_page = f"task/{number + 1}" if number + 1 < len(ANSWERS) else "risk"
+    expect(page.locator(".pagehead")).to_have_attribute("data-page", next_page)
+    data = json.loads(read_sessions(db_path)[-1]["data"])
+    assert data["current_dialogue"] == []
+    assert len(data["scenarios"]) == number + 1 and data["scenarios"][number] == turns
+
+
+def check_independent_export(record, path):
+    assert export_csv([record], path) == 1
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        row, = csv.DictReader(source)
+    assert row["scenarios_completed"] == "3" and not row["opening_request"]
+    scenes = json.loads(record["data"])["scenarios"]
+    for number, answers in enumerate(ANSWERS, 1):
+        for index, answer in enumerate(answers, 1):
+            prefix = f"scenario_{number}_user_{index}"
+            assert row[prefix] == answer
+            assert row[prefix + "_at"] == scenes[number - 1][index - 1]["timestamp"]
+            assert not row[f"scenario_{number}_assistant_{index}"]
+        assert not row[f"scenario_{number}_summary"]
+
+
+def check_transcripts(db_path, record, scenarios):
+    guided = record["condition"] != "independent"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.row_factory = sqlite3.Row
+        events = session_events(db, record["id"])
+    boundaries = [(e["scenario"], e["step"], e["event_type"]) for e in events
+                  if e["event_type"] in ("step_started", "step_completed")]
+    assert boundaries == [(number, step, kind) for number in (1, 2, 3) for step in (1, 2, 3)
+                          for kind in ("step_started", "step_completed")], boundaries
+    outcomes = {e["attempt_id"]: (e["scenario"], e["step"], e["payload"]["outcome"])
+                for e in events if e["event_type"] == "answer_validated"}
+    for number, (spec, transcript) in enumerate(zip(DIALOGUE, scenarios, strict=True), 1):
+        expected = []
+        for step, probe in enumerate(spec["turns"], 1):
+            if guided:
+                expected.extend((step, "continue", text) for text in probe.get("partial", []))
+            expected.append((step, "accept", probe["answer"]))
+        roles = ["assistant", "user"] * len(expected) + ["assistant"] if guided else ["user"] * len(expected)
+        assert [m["role"] for m in transcript] == roles
+        answers = [m for m in transcript if m["role"] == "user"]
+        assert [(m["step"], m["validation"]["decision"], m["content"]) for m in answers] == expected
+        for answer in answers:
+            assert outcomes[answer["attempt_id"]] == (number, answer["step"], answer["validation"]["decision"])
+            assert answer["validation"]["usage"]["total_tokens"] > 0
+        if guided:
+            assert transcript[-1]["kind"] == "summary"
+            assert all(m["metadata"]["usage"]["total_tokens"] > 0 for m in transcript[::2])
 
 
 def check(browser, group, url, db_path):
     count_before = len(read_sessions(db_path))
-    width = 390 if group == "personalized" else 1280
+    width = 390 if group == "personalized_combined" else 1280
     with browser.new_context(viewport={"width": width, "height": 900}) as context:
         page = context.new_page()
         page.set_default_timeout(15000)
@@ -274,82 +481,46 @@ def check(browser, group, url, db_path):
             fill_item(page, item, value)
         page.locator("#continue").click()
 
-        for number, scenario in enumerate(SCENARIOS):
+        for number, scene in enumerate(DIALOGUE):
             expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number}")
-            assert_sheet(page)
             field = page.locator("#scenario-input textarea")
             if group != "independent":
                 expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(0)
                 expect(page.locator("#chat-history .interviewer")).to_have_count(1, timeout=70000)
-                expect(page.locator("#send")).to_be_enabled(timeout=70000)
                 expect(page.locator("#finish-scenario")).to_have_count(0)
                 row = read_sessions(db_path)[-1]
-                assert json.loads(row["data"])["opening_request"] == "请你帮助我构思我可能受骗的情境"
+                assert json.loads(row["data"])["opening_request"] == OPENING_REQUEST
+                print(f"情境 {number + 1} · {scene['name']}　{scene['check']}", flush=True)
+                print("助手 ·", json.loads(row["data"])["current_dialogue"][0]["content"], flush=True)
                 if number == 0:
-                    if group == "generic":
-                        expect(page.locator("#chat-history .interviewer p")).to_have_text(OPENERS[0])
+                    check_tour_and_send(page, db_path, field, width <= 760)
+                    assert page.locator("#chat-history .interviewer p").inner_text().rstrip().endswith(("？", "?"))
                     page.reload()
                     expect(page.locator("#chat-history .interviewer")).to_have_count(1, timeout=70000)
                     assert read_sessions(db_path)[-1]["revision"] == row["revision"]
-            submit = page.locator("#continue" if group == "independent" else "#send")
+                expect(page.locator("#send")).to_be_disabled()
+            expect(page.locator("#chat-tour")).to_be_hidden()
+            assert_sheet(page)
             expect(page.locator(".scenario-guide")).to_have_js_property("open", True)
             expect(page.locator("#entry-count")).to_have_text("已写 0 字")
-            expect(page.locator(".entry-help")).to_have_attribute("data-min", "20" if group == "independent" else "10")
-            if number == 0 and group == "independent":
-                field.fill("字" * 19 + " \n")
-                expect(page.locator("#entry-count")).to_have_text("已写 19 字")
-                expect(submit).to_have_attribute("inert", "")
-                submit.evaluate("button => button.click()")
-                expect(page.get_by_text("请至少写 20 字。", exact=False).first).to_be_visible()
-                field.fill("字" * 20)
-                expect(page.locator("#entry-count")).to_have_text("已写 20 字")
-                expect(submit).not_to_have_attribute("inert", "")
+            expect(page.locator(".entry-help")).to_have_attribute("data-min", "10" if group == "independent" else "1")
             if group == "independent":
-                if number == 0:
-                    check_revision(page, db_path, field, submit, INVALID[0])
-                field.fill(scenario + REASONS[number] + ACTIONS[number])
-                page.locator("#continue").click()
+                check_writing(page, db_path, number)
             else:
-                for turn, answer in enumerate((scenario, REASONS[number], ACTIONS[number])):
-                    if number == 0 and group == "generic":
-                        check_help(page, db_path, field, submit, turn)
-                        if turn == 0:
-                            check_revision(page, db_path, field, submit, "我收到假冒客服短信")
-                            expect(page.locator("#answer-feedback")).to_contain_text("至少写 10 字")
-                        if turn == 2:
-                            check_revision(page, db_path, field, submit, INVALID[turn])
-                    field.fill(answer)
-                    watch_chat(page)
-                    expect(page.locator("#finish-scenario")).to_have_count(0)
-                    expect(page.locator("#send")).to_be_in_viewport()
-                    if turn == 0 and number == 0 and width > 760:
-                        field.press("Shift+Enter")
-                        expect(field).to_have_value(answer + "\n")
-                        field.press("Enter")
-                    else:
-                        page.locator("#send").click()
-                    expect(page.locator("#chat-history .interviewer:not(.support)")).to_have_count(turn + 2, timeout=70000)
-                    expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(turn + 1)
-                    expect(page.locator("#chat-history .interviewer").last).to_be_in_viewport()
-                    assert page.locator("#dialogue").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-                    if turn < 2:
-                        expect(field).to_have_value("", timeout=70000)
-                        expect(field).to_be_enabled(timeout=70000)
-                    turns = json.loads(read_sessions(db_path)[-1]["data"])["current_dialogue"]
-                    question = turns[-1]["content"]
-                    assert turns[-1]["role"] == "assistant"
-                    assert page.evaluate("window.streamedInWaitingBubble")
-                    assert_stream(page, question)
-                    if turn == 2:
-                        assert turns[-1]["kind"] == "summary"
-                        expect(page.locator("#scenario-input")).to_have_count(0)
-                        expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number}")
-                        if number == 0:
-                            before = read_sessions(db_path)[-1]
-                            page.reload()
-                            expect(page.locator("#chat-history .interviewer").last).to_contain_text(question)
-                            assert read_sessions(db_path)[-1]["revision"] == before["revision"]
-                        page.locator("#finish-scenario").click()
+                submit = page.locator("#send")
+                for turn, probe in enumerate(scene["turns"]):
+                    if "ask" in probe:
+                        check_help(page, db_path, field, submit, turn, probe)
+                    if "revise" in probe:
+                        print("被试 ·", probe["revise"], flush=True)
+                        check_revision(page, db_path, field, submit, probe["revise"])
+                        expect(page.locator("#answer-feedback [role=alert]")).to_have_text(REVISE)
+                        print(f"系统 · {REVISE}", flush=True)
+                    for partial in probe.get("partial", []):
+                        check_answer(page, db_path, field, submit, number, turn + 1, partial, "continue")
+                    check_answer(page, db_path, field, submit, number, turn + 1, probe["answer"], "accept",
+                                 keyboard=turn == 0 and number == 0 and width > 760)
+                page.locator("#finish-scenario").click()
                 if number < 2:
                     expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number + 1}")
 
@@ -384,6 +555,7 @@ def check(browser, group, url, db_path):
         assert len(rows) == count_before + 1 and rows[-1]["id"] == row["id"]
         data = json.loads(rows[-1]["data"])
         assert data["instrument_version"] == "likert7-v3"
+        assert data["dialogue_version"] == ("independent-" if group == "independent" else "") + DIALOGUE_VERSION
         expect(page.locator("#completion-code textarea")).to_have_value(data["completion_code"])
         page.evaluate("""() => Object.defineProperty(navigator.clipboard, 'writeText',
             {value: async text => { window.copiedCode = text; }})""")
@@ -392,14 +564,7 @@ def check(browser, group, url, db_path):
         visits = {v["page"] for v in data["page_visits"].values()}
         assert {"consent", "pre/0", "pre/6", "task/0", "task/1", "task/2", "risk", "post/0", "complete"} <= visits, visits
         assert all(message["timestamp"] for scenario in data["scenarios"] for message in scenario)
-        for scenario in data["scenarios"]:
-            for answer in (m for m in scenario if m["role"] == "user"):
-                assert answer["validation"]["decision"] == "accept"
-                assert answer["validation"]["usage"]["total_tokens"] > 0
-        if group != "independent":
-            for scenario in data["scenarios"]:
-                for message in scenario[::2]:
-                    assert message["metadata"]["usage"]["total_tokens"] > 0
+        check_transcripts(db_path, rows[-1], data["scenarios"])
         assert data["scores"]["heuristic_processing"] == 3.5
         assert data["scores"]["anti_fraud_self_efficacy"] == 4.375
         assert data["scores"]["anti_fraud_self_efficacy_level"] == "高"
@@ -408,13 +573,7 @@ def check(browser, group, url, db_path):
                 assert data["answers"][item.key] == 7 - index % 7
         assert rows[-1]["stage"] == "complete" and data["consent"]["agreed"] is True
         if group == "independent":
-            assert [scene[0]["content"] for scene in data["scenarios"]] == [
-                "".join(parts) for parts in zip(SCENARIOS, REASONS, ACTIONS)
-            ]
-        else:
-            assert [scene[1]["content"] for scene in data["scenarios"]] == SCENARIOS
-        expected_roles = ["user"] if group == "independent" else ["assistant", "user"] * 3 + ["assistant"]
-        assert all([turn["role"] for turn in scenario] == expected_roles for scenario in data["scenarios"])
+            check_independent_export(rows[-1], db_path.with_name("independent.csv"))
         assert data["scores"]["fraud_risk_optimism_bias"] == 100
         for item in POST_GUIDED[0].items + POST_GUIDED[1].items:
             assert (item.key in data["answers"]) == (group != "independent")
@@ -434,24 +593,31 @@ def check_entries(browser, temp, python):
             assert len(rows) == index and rows[-1]["condition"] == group
         page.goto(url)
         expect(page.locator("#decline")).to_be_visible()
-        assert len(read_sessions(test_db)) == len(CONDITIONS) + 1
+        demo_rows = read_sessions(test_db)
+        assert len(demo_rows) == len(CONDITIONS) + 1 and demo_rows[-1]["condition"] in CONDITIONS
         page.goto(f"{url}/?condition={CONDITIONS[0]}")
         expect(page.locator("#decline")).to_be_visible()
         page.reload()
         expect(page.locator("#decline")).to_be_visible()
-        assert len(read_sessions(test_db)) == len(CONDITIONS) + 1
+        for group in ("personalized_demo", "personalized"):
+            page.goto(f"{url}/?condition={group}")
+            expect(page.get_by_text("无效的演示组别")).to_be_visible(timeout=15000)
+            expect(page.locator("#decline")).to_have_count(0)
+        assert len(read_sessions(test_db)) == len(demo_rows)
         assert not study_db.exists()
     with server("study", temp, python) as url, browser.new_context() as context:
         page = context.new_page()
-        page.goto(url)
+        page.goto(f"{url}/?condition=personalized")
         expect(page.locator("#decline")).to_be_visible(timeout=15000)
         initial, = read_sessions(study_db)
+        assert initial["condition"] in CONDITIONS
         other = next(group for group in CONDITIONS if group != initial["condition"])
         page.goto(f"{url}/?condition={other}")
         expect(page.locator("#decline")).to_be_visible()
         resumed, = read_sessions(study_db)
         assert resumed["id"] == initial["id"] and resumed["condition"] == initial["condition"]
-    print("PASS: five demo links, random entry, session recovery and separate study database.")
+        assert len(read_sessions(test_db)) == len(demo_rows)
+    print(f"PASS: {len(CONDITIONS)} active demo links, disabled links, random entry, recovery and separate study database.")
 
 
 def main():
