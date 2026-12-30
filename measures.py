@@ -9,6 +9,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from statistics import mean
 
+from task_prompt import SCENARIO_COUNT, scenario_quantity
+
 
 @dataclass(frozen=True)
 class Item:
@@ -105,9 +107,13 @@ RISK_ITEMS = (
     Item("other", "未来12个月内，一位性别与你相同的Credamo用户因电信网络诈骗遭受财物损失的可能性有多大？", minimum=0, maximum=100),
 )
 
+def difficulty_label(count):
+    return f"刚才要想出{scenario_quantity(count)}自己可能受骗的情境，你觉得有多容易或困难？"
+
+
 POST_COMMON = (
     Section("difficulty", "情境构思", "1 表示非常容易，7 表示非常困难。", (
-        Item("generation_difficulty", "刚才要想出三个自己可能受骗的情境，你觉得有多容易或困难？",
+        Item("generation_difficulty", difficulty_label(SCENARIO_COUNT),
              tuple((str(n), n) for n in range(1, 8)), 1, 7),
     )),
 )

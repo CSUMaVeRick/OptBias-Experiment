@@ -157,7 +157,8 @@ def evaluate(case, data, arm, scene, result, live):
         profile = dialogue.PROFILES[arm].format(**data["demographics"], AVG_SE_level=data["efficacy"])
         key = STAGES[case["step"]-1] if stage in SUPPORT else stage
         checks["分组资料和情境序号"] = (system.split("\n\n" + PROMPT["guidance"])[0] == profile
-                                  and PROMPT["scene_number"].format(scenario_number=scene) in system)
+                                  and PROMPT["scene_number"].format(
+                                      scenario_number=scene, scenario_count=dialogue.SCENARIO_COUNT) in system)
         checks["当轮任务和辅助指令"] = PROMPT[key] in system and system.endswith(PROMPT[stage])
         checks["对话历史"] = [m["content"] for m in messages[1:]] == [
             PROMPT["opening_request"], *data["history"][:2 * STAGES.index(key)],
@@ -276,7 +277,7 @@ def main():
     parser.add_argument("--stage", choices=MODES)
     parser.add_argument("--case", help="仅执行指定用例 ID")
     parser.add_argument("--cases", type=Path, default=Path(__file__).with_name("prompt_cases.json"))
-    parser.add_argument("--scene", type=int, choices=(1, 2, 3), default=1)
+    parser.add_argument("--scene", type=int, choices=range(1, dialogue.SCENARIO_COUNT + 1), default=1)
     parser.add_argument("--efficacy", choices=("高", "低"))
     parser.add_argument("--stream-timeout", type=int, default=120, help="逐行检查流式接收耗时，单位秒")
     parser.add_argument("--out", type=Path, help="输出路径前缀，写入 HTML 和 JSON")

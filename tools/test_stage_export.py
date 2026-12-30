@@ -24,17 +24,44 @@ class StageExportTests(unittest.TestCase):
         self.store = Store(temp.name, testing=True)
         self.session = self.store.start(requested_condition="generic")
 
-    def read_exports(self):
+    def export_rows(self):
         path = self.store.path.with_suffix(".csv")
         with closing(sqlite3.connect(self.store.path)) as db:
             db.row_factory = sqlite3.Row
             export_csv(db.execute("SELECT * FROM sessions"), path, db=db)
         with path.open(encoding="utf-8-sig", newline="") as file:
-            row, = csv.DictReader(file)
+            rows = {row["id"]: row for row in csv.DictReader(file)}
         body = b"".join(admin_data.export_chunks(self.store.path, "csv"))
-        downloaded, = csv.DictReader(io.StringIO(body.decode("utf-8-sig")))
-        self.assertEqual(row, downloaded)
+        downloaded = csv.DictReader(io.StringIO(body.decode("utf-8-sig")))
+        self.assertEqual(rows, {row["id"]: row for row in downloaded})
+        return rows
+
+    def read_exports(self):
+        row, = self.export_rows().values()
         return row
+
+    def test_pilot_and_unfinished_historical_session(self):
+        self.store.save(self.session, stage="task", updates={"scenario_count": 1})
+        self.assertNotIn("scenario_2_user_1", self.read_exports())
+        old = self.store.start(requested_condition="generic")
+        scene = [dict(role="user", content="情境回答")]
+        self.store.save(old, stage="task", updates={"scenarios": [scene, scene], "current_dialogue": scene})
+        self.store.record_visit(old.id, "task/2", "a" * 32, 1500)
+        with closing(sqlite3.connect(self.store.path)) as db, db:
+            db.execute("UPDATE sessions SET data=json_remove(data,'$.scenario_count') WHERE id=?", (old.id,))
+        rows = self.export_rows()
+        self.assertEqual(rows[self.session.id]["scenario_count"], "1")
+        self.assertEqual(rows[self.session.id]["scenario_3_step_1_entered"], "")
+        self.assertEqual(rows[old.id]["scenario_count"], "3")
+        self.assertEqual(rows[old.id]["scenarios_completed"], "2")
+        self.assertEqual(rows[old.id]["scenario_3_step_1_entered"], "1")
+        self.assertEqual(rows[old.id]["scenario_3_user_1"], "情境回答")
+        self.assertEqual(rows[old.id]["seconds_task_2"], "1.5")
+        for token, quantity in ((self.session.id, "一个"), (old.id, "三个")):
+            sections = admin_data.questionnaire(admin_data.detail(self.store.path, token))
+            label, = [item["label"] for section in sections for item in section["items"]
+                      if item["key"] == "generation_difficulty"]
+            self.assertIn(quantity, label)
 
     def test_multi_turn_and_unfinished_step(self):
         dialogue = []

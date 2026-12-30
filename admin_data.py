@@ -9,7 +9,7 @@ from pathlib import Path
 
 import measures
 from storage import CONDITIONS, CONDITION_LABELS
-from tools.view_data import analysis_columns, analysis_row, session_events, session_steps
+from tools.view_data import LEGACY_SCENARIO_COUNT, analysis_columns, analysis_row, session_events, session_steps
 
 
 PAGE_SIZE = 25
@@ -118,7 +118,10 @@ def questionnaire(record):
             value = answers.get(item.key)
             caption = next((label for label, code in item.choices if code == value), None)
             answer = "—" if value is None else caption or str(value)
-            items.append(dict(key=item.key, label=item.label, answer=answer))
+            label = item.label
+            if item.key == "generation_difficulty":
+                label = measures.difficulty_label(record["data"].get("scenario_count", LEGACY_SCENARIO_COUNT))
+            items.append(dict(key=item.key, label=label, answer=answer))
         result.append(dict(title=section.title, items=items))
     return result
 
@@ -146,7 +149,7 @@ def export_chunks(path, fmt, group="", status="", code="", session_id=""):
             yield b"]"
         else:
             with io.StringIO(newline="") as buffer:
-                writer = csv.DictWriter(buffer, fieldnames=analysis_columns())
+                writer = csv.DictWriter(buffer, fieldnames=analysis_columns(db=db))
                 writer.writeheader()
                 yield buffer.getvalue().encode("utf-8-sig")
                 for row in rows:

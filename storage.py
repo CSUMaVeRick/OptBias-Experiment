@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from measures import INSTRUMENT_VERSION
-from task_prompt import TASKS
+from task_prompt import SCENARIO_COUNT, TASKS
 
 
 # Only these arms accept participants in the pilot. Keep labels for historical exports.
@@ -161,7 +161,7 @@ class Store:
             exists = db.execute("SELECT 1 FROM sessions WHERE id = ?", (token,)).fetchone()
             if exists is None:
                 now = _now()
-                data = {"instrument_version": INSTRUMENT_VERSION}
+                data = {"instrument_version": INSTRUMENT_VERSION, "scenario_count": SCENARIO_COUNT}
                 if device_type in ("phone", "tablet", "computer", "unknown"):
                     data["device_type"] = device_type
                 db.execute("""

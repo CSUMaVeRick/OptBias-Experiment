@@ -19,6 +19,10 @@ PROFILE_FIELDS = {
 }
 
 
+def scenario_quantity(count):
+    return {1: "一个", 2: "两个", 3: "三个"}.get(count, f"{count} 个")
+
+
 def completed_steps(history):
     """Only accepted answers advance the task. Pre-v9 transcripts had one answer per step."""
     return sum(m["role"] == "user" and m.get("validation", {}).get("decision", "accept") == "accept"
@@ -72,14 +76,17 @@ def _placeholders(text, expected, path):
 
 def parse_config(text):
     doc = json.loads(text, object_pairs_hook=_unique)
-    _check(doc, "Task_prompt.json", (), ("prompt", "participant"))
+    _check(doc, "Task_prompt.json", (), ("scenario_count", "prompt", "participant"))
+    if type(doc["scenario_count"]) is not int or doc["scenario_count"] < 1:
+        raise ValueError("scenario_count 应为正整数")
     p, ui = doc["prompt"], doc["participant"]
     _check(p, "prompt", (*STAGES, *SUPPORT, "continue", "summary", "opening_request", "guidance",
                          "scene_number"), ("validation",))
     _check(p["validation"], "prompt.validation", ("instruction",), ("criteria",))
     _check(p["validation"]["criteria"], "prompt.validation.criteria", STAGES)
-    _placeholders(p["scene_number"], {"scenario_number"}, "prompt.scene_number")
+    _placeholders(p["scene_number"], {"scenario_number", "scenario_count"}, "prompt.scene_number")
     _check(ui, "participant", ("instruction", "next_scene"), ("fields", "feedback"))
+    _placeholders(ui["instruction"], {"scenario_quantity"}, "participant.instruction")
     _check(ui["fields"], "participant.fields", STAGES)
     _check(ui["feedback"], "participant.feedback",
            ("revise", "incomplete", "repeated_question", "repeated_answer", "duplicate", "unavailable"))
@@ -102,6 +109,7 @@ def version_for(config, profiles=None):
 
 
 CONFIG = parse_config(CONFIG_PATH.read_text(encoding="utf-8-sig"))
+SCENARIO_COUNT = CONFIG["scenario_count"]
 PROMPT = CONFIG["prompt"]
 PARTICIPANT = CONFIG["participant"]
 PROFILES = parse_profiles(PROFILE_PATH.read_text(encoding="utf-8-sig"))

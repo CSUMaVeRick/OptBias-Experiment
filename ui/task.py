@@ -9,7 +9,7 @@ import measures as m
 from decision import INDEPENDENT_QUESTIONS, MIN_ENTRY_LENGTH
 from storage import Event, Session, StaleSession
 from task_flow import INDEPENDENT_VERSION, begin_attempt, check_attempt, generate_reply
-from task_prompt import PARTICIPANT, STAGES, completed_steps
+from task_prompt import PARTICIPANT, STAGES, completed_steps, scenario_quantity
 from ui.components import EVENT, page_header
 from dialogue import (
     DIALOGUE_VERSION,
@@ -139,11 +139,13 @@ def draw_task(s: Session, cursor, save, store):
     pending = s.data.get("pending_help")
     automatic = guided and (pending is not None or not history or history[-1]["role"] == "user")
     can_reply = guided and not automatic and not stages_done
-    next_stage = "risk" if number == SCENARIO_COUNT else "task"
-    hint = PARTICIPANT["next_scene" if number > 1 else "instruction"]
+    next_stage = "risk" if number >= SCENARIO_COUNT else "task"
+    quantity = scenario_quantity(SCENARIO_COUNT) + ("不同的" if SCENARIO_COUNT > 1 else "")
+    hint = PARTICIPANT["next_scene"] if number > 1 else PARTICIPANT["instruction"].format(scenario_quantity=quantity)
     if not guided:
         hint += "每题核对通过后将锁定，无法修改。"
-    page_header(s, f"情境 {number} / {SCENARIO_COUNT}", hint, chat_tour=can_reply)
+    title = "构思受骗情境" if SCENARIO_COUNT == 1 else f"情境 {number} / {SCENARIO_COUNT}"
+    page_header(s, title, hint, chat_tour=can_reply)
     guide = (
         '<details class="scenario-guide" open>'
         "<summary>电信网络诈骗的定义与常见类型</summary>"
@@ -169,7 +171,7 @@ def draw_task(s: Session, cursor, save, store):
                 container=False, padding=False)
 
     if finished:
-        label = "继续" if number == SCENARIO_COUNT else "进入下一情境"
+        label = "继续" if next_stage == "risk" else "进入下一情境"
         gr.Button(("阅读完毕，" if guided else "") + label, variant="primary", elem_id="finish-scenario").click(
             lambda: save(s, next_stage, event=Event("scenario_finished", {"next_stage": next_stage}),
                          scenarios=[*scenarios, history], current_dialogue=[],

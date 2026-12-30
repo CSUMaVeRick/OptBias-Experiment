@@ -4,10 +4,12 @@ import argparse
 import hashlib
 import json
 import os
+import warnings
 from html import escape
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 for proxy_key in ("NO_PROXY", "no_proxy"):
     os.environ[proxy_key] = ",".join(
@@ -20,6 +22,7 @@ from admin import admin_routes
 from dialogue import DIALOGUE_VERSION, SCENARIO_COUNT
 from storage import CONDITIONS, DEFAULT_DATA_DIR, Event, StaleSession, Store
 from task_flow import INDEPENDENT_VERSION
+from task_prompt import scenario_quantity
 from ui.components import (
     EVENT, GRADIO_6, MATRIX_VALUES, RISK_VALUES, SESSION_JS, draw_item, draw_matrix,
     page_header, timestamp,
@@ -28,7 +31,7 @@ from ui.task import draw_task
 
 ROOT = Path(__file__).resolve().parent
 PRE = m.PRETEST + m.CONTROLS
-CONSENT_VERSION = "2026-12-14-v3"
+CONSENT_VERSION = f"2026-12-30-v4-n{SCENARIO_COUNT}"
 
 UI = ROOT / "ui"
 
@@ -125,7 +128,7 @@ def create_app(store):
                         s, "知情同意书", "我们想了解人们如何判断电信网络诈骗风险。请阅读以下说明，再决定是否参加。"
                     )
                     gr.HTML(
-                        '<dl class="consent"><dt>你将做什么</dt><dd>填写问卷，构思三个自己可能遇到的受骗情境，'
+                        f'<dl class="consent"><dt>你将做什么</dt><dd>填写问卷，构思{scenario_quantity(SCENARIO_COUNT)}自己可能遇到的受骗情境，'
                         "再判断受骗的可能性。系统会随机分配任务，部分参与者将与 AI 对话。</dd>"
                         "<dt>作答记录如何使用</dt><dd>研究将保存问卷回答、情境文字和各页停留时间，用于研究分析。"
                         "DeepSeek 会核对情境回答是否符合题意，系统会记录处理时间和模型用量。"

@@ -10,9 +10,10 @@ from collections.abc import Iterator, Mapping, Sequence
 import httpx
 
 from model_api import DialogueError, _read_stream, _settings
-from task_prompt import DIALOGUE_VERSION, PROFILES, PROMPT, STAGE_KEY, SUPPORT, TASKS, completed_steps, stage_answers
+from task_prompt import (
+    DIALOGUE_VERSION, PROFILES, PROMPT, SCENARIO_COUNT, STAGE_KEY, SUPPORT, TASKS, completed_steps, stage_answers,
+)
 
-SCENARIO_COUNT = 3
 STAGES_PER_SCENARIO = len(TASKS)
 OPENING_REQUEST = PROMPT["opening_request"]
 
@@ -58,8 +59,8 @@ def _make_messages(
             if not demographics or key not in demographics:
                 raise DialogueError("本次对话缺少完整的人口统计信息。")
             prompt = prompt.replace("{" + key + "}", str(demographics[key]))
-    instructions = [prompt, PROMPT["guidance"], PROMPT["scene_number"].format(scenario_number=scenario_number),
-                    PROMPT[STAGE_KEY[step]]]
+    scene = PROMPT["scene_number"].format(scenario_number=scenario_number, scenario_count=SCENARIO_COUNT)
+    instructions = [prompt, PROMPT["guidance"], scene, PROMPT[STAGE_KEY[step]]]
     if support:
         instructions.append(PROMPT[support])
     elif history and history[-1].get("validation", {}).get("decision") == "continue":

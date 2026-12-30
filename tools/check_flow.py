@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from measures import CONTROLS, POST_COMMON, POST_GUIDED, PRETEST
 from decision import INDEPENDENT_QUESTIONS, REVISE
-from dialogue import DIALOGUE_VERSION, OPENING_REQUEST
+from dialogue import DIALOGUE_VERSION, OPENING_REQUEST, SCENARIO_COUNT
 from storage import CONDITIONS
 from tools.view_data import export_csv, session_events
 
@@ -199,7 +199,8 @@ def assert_stream(page, question):
     expect(page.locator("#chat-history .interviewer p").last).to_have_text(question)
 
 
-DIALOGUE = json.loads(Path(__file__).with_name("prompt_cases.json").read_text(encoding="utf-8-sig"))["dialogue"]
+CASES = json.loads(Path(__file__).with_name("prompt_cases.json").read_text(encoding="utf-8-sig"))["dialogue"]
+DIALOGUE = CASES[:SCENARIO_COUNT]
 ANSWERS = [[turn["answer"] for turn in scene["turns"]] for scene in DIALOGUE]
 INVALID = [
     "我有点想不出来？什么叫什么样的情况？你可以说说吗",
@@ -369,6 +370,15 @@ def assert_writing_state(page, number, accepted):
     expect(page.locator("#chat-tour, #tour-replay, #ask-help, #dialogue").filter(visible=True)).to_have_count(0)
 
 
+def finish_scenario(page, number):
+    last = number + 1 == SCENARIO_COUNT
+    button = page.locator("#finish-scenario")
+    expect(button).to_contain_text("继续" if last else "进入下一情境")
+    button.click()
+    next_page = "risk" if last else f"task/{number + 1}"
+    expect(page.locator(".pagehead")).to_have_attribute("data-page", next_page)
+
+
 def check_writing(page, db_path, number):
     answers = ANSWERS[number]
     tasks = ["scenario", "reason", "action"]
@@ -409,9 +419,7 @@ def check_writing(page, db_path, number):
             page.reload()
             assert_writing_state(page, number, accepted)
             assert read_sessions(db_path)[-1]["revision"] == row["revision"]
-    page.locator("#finish-scenario").click()
-    next_page = f"task/{number + 1}" if number + 1 < len(ANSWERS) else "risk"
-    expect(page.locator(".pagehead")).to_have_attribute("data-page", next_page)
+    finish_scenario(page, number)
     data = json.loads(read_sessions(db_path)[-1]["data"])
     assert data["current_dialogue"] == []
     assert len(data["scenarios"]) == number + 1 and data["scenarios"][number] == turns
@@ -421,7 +429,8 @@ def check_independent_export(record, path):
     assert export_csv([record], path) == 1
     with path.open(encoding="utf-8-sig", newline="") as source:
         row, = csv.DictReader(source)
-    assert row["scenarios_completed"] == "3" and not row["opening_request"]
+    assert row["scenarios_completed"] == str(SCENARIO_COUNT) and not row["opening_request"]
+    assert f"scenario_{SCENARIO_COUNT + 1}_user_1" not in row
     scenes = json.loads(record["data"])["scenarios"]
     for number, answers in enumerate(ANSWERS, 1):
         for index, answer in enumerate(answers, 1):
@@ -439,7 +448,7 @@ def check_transcripts(db_path, record, scenarios):
         events = session_events(db, record["id"])
     boundaries = [(e["scenario"], e["step"], e["event_type"]) for e in events
                   if e["event_type"] in ("step_started", "step_completed")]
-    assert boundaries == [(number, step, kind) for number in (1, 2, 3) for step in (1, 2, 3)
+    assert boundaries == [(number, step, kind) for number in range(1, SCENARIO_COUNT + 1) for step in (1, 2, 3)
                           for kind in ("step_started", "step_completed")], boundaries
     outcomes = {e["attempt_id"]: (e["scenario"], e["step"], e["payload"]["outcome"])
                 for e in events if e["event_type"] == "answer_validated"}
@@ -462,6 +471,7 @@ def check_transcripts(db_path, record, scenarios):
 
 
 def check(browser, group, url, db_path):
+    assert len(DIALOGUE) == SCENARIO_COUNT, "请在 prompt_cases.json 中补充情境测试用例。"
     count_before = len(read_sessions(db_path))
     width = 390 if group == "personalized_combined" else 1280
     with browser.new_context(viewport={"width": width, "height": 900}) as context:
@@ -483,6 +493,8 @@ def check(browser, group, url, db_path):
 
         for number, scene in enumerate(DIALOGUE):
             expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number}")
+            title = "构思受骗情境" if SCENARIO_COUNT == 1 else f"情境 {number + 1} / {SCENARIO_COUNT}"
+            expect(page.locator(".pagehead h1")).to_have_text(title)
             field = page.locator("#scenario-input textarea")
             if group != "independent":
                 expect(page.locator('#conversation-progress [data-status="已完成"]')).to_have_count(0)
@@ -520,9 +532,7 @@ def check(browser, group, url, db_path):
                         check_answer(page, db_path, field, submit, number, turn + 1, partial, "continue")
                     check_answer(page, db_path, field, submit, number, turn + 1, probe["answer"], "accept",
                                  keyboard=turn == 0 and number == 0 and width > 760)
-                page.locator("#finish-scenario").click()
-                if number < 2:
-                    expect(page.locator(".pagehead")).to_have_attribute("data-page", f"task/{number + 1}")
+                finish_scenario(page, number)
 
         expect(page.locator("#q-self")).to_be_visible()
         assert_sheet(page)
@@ -562,7 +572,8 @@ def check(browser, group, url, db_path):
         page.locator("#completion-code button").click()
         assert page.evaluate("window.copiedCode") == data["completion_code"]
         visits = {v["page"] for v in data["page_visits"].values()}
-        assert {"consent", "pre/0", "pre/6", "task/0", "task/1", "task/2", "risk", "post/0", "complete"} <= visits, visits
+        assert {"consent", "pre/0", "pre/6", "risk", "post/0", "complete"} <= visits, visits
+        assert {v for v in visits if v.startswith("task/")} == {f"task/{i}" for i in range(SCENARIO_COUNT)}
         assert all(message["timestamp"] for scenario in data["scenarios"] for message in scenario)
         check_transcripts(db_path, rows[-1], data["scenarios"])
         assert data["scores"]["heuristic_processing"] == 3.5
@@ -577,7 +588,7 @@ def check(browser, group, url, db_path):
         assert data["scores"]["fraud_risk_optimism_bias"] == 100
         for item in POST_GUIDED[0].items + POST_GUIDED[1].items:
             assert (item.key in data["answers"]) == (group != "independent")
-        print(f"PASS {group}: three scenarios, risk order {original_order}, completion code, timing and dialogue.", flush=True)
+        print(f"PASS {group}: {SCENARIO_COUNT} scenario(s), risk order {original_order}, completion code, timing and dialogue.", flush=True)
 
 
 def check_entries(browser, temp, python):

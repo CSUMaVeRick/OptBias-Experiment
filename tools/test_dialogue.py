@@ -181,7 +181,7 @@ class PromptRunnerTests(unittest.TestCase):
 
     def run_sample(self, name, live=True, arm="generic"):
         case = next(c for c in self.data["cases"] if c["id"] == name)
-        return self.runner.run_case(case, self.data, arm, 2, live)
+        return self.runner.run_case(case, self.data, arm, 1, live)
 
     @patch("settings.CONFIG_PATH", Path(__file__).with_name("nonexistent.yaml"))
     @patch("httpx.Client.send", side_effect=AssertionError("unexpected network"))

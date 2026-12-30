@@ -12,15 +12,17 @@ from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dialogue import SCENARIO_COUNT
 from measures import CONTROLS, POST_COMMON, POST_GUIDED, PRETEST, RISK_ITEMS, survey_pages
 from storage import DEFAULT_DATA_DIR
-from task_prompt import TASKS
+from task_prompt import SCENARIO_COUNT, TASKS
 
 
+# The original three-scenario protocol did not store the planned count.
+LEGACY_SCENARIO_COUNT = 3
 SESSION_COLUMNS = ("id", "condition", "stage", "self_first", "revision", "created_at", "updated_at")
 META_COLUMNS = ("consent_agreed", "consent_version", "consent_at", "instrument_version",
-                "dialogue_version", "opening_request", "scenarios_completed", "completion_code", "device_type")
+                "dialogue_version", "opening_request", "scenario_count", "scenarios_completed",
+                "completion_code", "device_type")
 SURVEY_ITEMS = [item for section in (*PRETEST, *CONTROLS) for item in section.items]
 SURVEY_ITEMS.extend(RISK_ITEMS)
 SURVEY_ITEMS.extend(item for section in (*POST_COMMON, *POST_GUIDED) for item in section.items)
@@ -32,11 +34,19 @@ STEP_FIELDS = ("entered", "completed", "turns", "support", "revisions", "seconds
 AI_FIELDS = ("duration_ms", "prompt_tokens", "completion_tokens", "total_tokens")
 
 
-def analysis_columns():
+def analysis_columns(*, db=None, records=()):
+    # Use a stable header across filters, including unfinished and historical sessions.
+    if db is not None:
+        count, = db.execute("SELECT MAX(COALESCE(json_extract(data, '$.scenario_count'), ?)) FROM sessions",
+                            (LEGACY_SCENARIO_COUNT,)).fetchone()
+    else:
+        count = max((json.loads(row["data"]).get("scenario_count", LEGACY_SCENARIO_COUNT)
+                     for row in records), default=None)
+    count = count or SCENARIO_COUNT
     columns = [*SESSION_COLUMNS, *META_COLUMNS, *(item.key for item in SURVEY_ITEMS)]
     columns.extend("score_" + key for key in SCORE_KEYS)
-    columns.extend("seconds_" + page.replace("/", "_") for page in (*survey_pages(True, SCENARIO_COUNT), "declined"))
-    for scenario in range(1, SCENARIO_COUNT + 1):
+    columns.extend("seconds_" + page.replace("/", "_") for page in (*survey_pages(True, count), "declined"))
+    for scenario in range(1, count + 1):
         speakers = [(role, f"{role}_{turn}") for turn in range(1, len(TASKS) + 1)
                     for role in ("assistant", "user")]
         for role, field in [*speakers, ("assistant", "summary")]:
@@ -44,7 +54,7 @@ def analysis_columns():
             columns.extend((prefix, prefix + "_at"))
             if role == "assistant":
                 columns.extend(prefix + "_" + key for key in AI_FIELDS)
-    for scenario in range(1, SCENARIO_COUNT + 1):
+    for scenario in range(1, count + 1):
         for step in range(1, len(TASKS) + 1):
             columns.extend(f"scenario_{scenario}_step_{step}_{key}" for key in STEP_FIELDS)
     return columns
@@ -103,6 +113,7 @@ def analysis_row(record, *, db=None):
     row.update((key, ms / 1000) for key, ms in page_ms.items())
 
     scenarios = list(data.get("scenarios", []))
+    row["scenario_count"] = data.get("scenario_count", LEGACY_SCENARIO_COUNT)
     row["scenarios_completed"] = len(scenarios)
     if data.get("current_dialogue"):
         scenarios.append(data["current_dialogue"])
@@ -128,7 +139,7 @@ def analysis_row(record, *, db=None):
                     previous = row.get(column, 0)
                     row[column] = None if value is None or previous is None else previous + value
     if db is not None and (steps := session_steps(db, record["id"])):
-        for scenario in range(1, SCENARIO_COUNT + 1):
+        for scenario in range(1, row["scenario_count"] + 1):
             for step in range(1, len(TASKS) + 1):
                 metrics = steps.get((scenario, step), {"entered": 0})
                 row.update((f"scenario_{scenario}_step_{step}_{k}", v) for k, v in metrics.items())
@@ -144,7 +155,9 @@ def export_csv(records, path, *, db=None):
         with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8-sig",
                                 newline="", delete=False) as output:
             temp_path = Path(output.name)
-            writer = csv.DictWriter(output, fieldnames=analysis_columns())
+            if db is None:
+                records = tuple(records)
+            writer = csv.DictWriter(output, fieldnames=analysis_columns(db=db, records=records))
             writer.writeheader()
             count = 0
             for record in records:
